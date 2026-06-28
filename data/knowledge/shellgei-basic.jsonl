@@ -1,0 +1,95 @@
+{"id":"man:awk:-F","kind":"option","command":"awk","option":"-F","text":"awk -F: 入力フィールドの区切り文字を指定する。CSVなら -F,、タブ区切りなら -F '\\t'。列を取り出す処理でよく使う。例: awk -F, '{print $3}' file.csv","source":"seed; https://xztaityozx.hatenablog.com/search?q=%E3%82%B7%E3%82%A7%E3%83%AB%E8%8A%B8160%E3%83%8E%E3%83%83%E3%82%AF"}
+{"id":"man:awk:NR","kind":"pattern","command":"awk","option":"NR","text":"awk の NR は現在の行番号。範囲指定や先頭行の除外に使う。例: awk 'NR>=4' は4行目以降だけを出す。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:awk:END","kind":"pattern","command":"awk","option":"END","text":"awk の END ブロックは全入力を読んだ後に実行される。最後の行番号、合計値、集計結果を出す用途に向く。例: awk 'END{print NR-1}'。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:awk:range-pattern","kind":"pattern","command":"awk","option":"pattern,0","text":"awk '開始パターン,0' は開始パターンに一致した行から末尾までを出す。ログやコマンド出力の途中以降を切り出すときに使う。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:grep:-P","kind":"option","command":"grep","option":"-P","text":"grep -P: PCRE を使う。先読みや後読みなどを使った抽出に便利。環境によっては使えないため、移植性が必要なら awk や sed も検討する。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:grep:-o","kind":"option","command":"grep","option":"-o","text":"grep -o: 行全体ではなくマッチした部分だけを出す。IP アドレス、TTL、URL のような部分抽出で使う。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:grep:-m","kind":"option","command":"grep","option":"-m","text":"grep -m N: N 件マッチした時点で読み取りを止める。ping など終わらない出力から最初の1件だけ取るときは -m1 が有効。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:wc:-l","kind":"option","command":"wc","option":"-l","text":"wc -l: 行数を数える。grep、awk、find などの結果件数確認に使う。出力には空白が付くため比較では awk '{print $1}' などで整形する。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:fmt:-1","kind":"option","command":"fmt","option":"-1","text":"fmt -1: 空白区切りの語を1行1語に整形する。echo で並べた値を while read や grep の入力にしやすくする。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:read:-r","kind":"option","command":"read","option":"-r","text":"read -r: バックスラッシュをエスケープとして解釈せずに読む。while read で入力行を壊さず処理する基本形は while IFS= read -r line。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:bash:pipe-stderr","kind":"pattern","command":"bash","option":"|&","text":"|& は標準出力と標準エラーをまとめて次のコマンドへ渡す bash の記法。openssl など stderr に情報を出すコマンドの整形で使う。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"pattern:extract-field-after-match","kind":"pattern","command":"grep|awk","option":"-o|-F","text":"key=value 形式から値だけ取るなら grep -oP '(?<=key=)[^ ]+' や awk -F= '{print $2}' を使う。grep -P は環境依存に注意する。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"pattern:while-read-lines","kind":"pattern","command":"while|read","option":"-r","text":"行単位処理は while IFS= read -r line; do ...; done。空白やバックスラッシュを含む入力を壊しにくい。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"pattern:ip-address-extract","kind":"pattern","command":"grep|awk","option":"-oE","text":"IPv4 アドレス抽出は grep -oE '([0-9]{1,3}\\.){3}[0-9]{1,3}' が手軽。厳密な範囲検証が必要なら awk で各 octet を確認する。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:nslookup:basic","kind":"note","command":"nslookup","option":"","text":"nslookup はドメイン名の DNS 情報を調べる。複数アドレスを持つかは出力の Address 行を grep や awk で数えて判定できる。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:ping:basic","kind":"note","command":"ping","option":"","text":"ping は ICMP 応答を継続表示する。grep -m1 で最初の応答だけを取り、TTL や応答時間を抽出できる。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:traceroute:-I","kind":"option","command":"traceroute","option":"-I","text":"traceroute -I: ICMP echo を使って経路を調べる。出力行数からホップ数を見積もる例では awk 'END{print NR-1}' のように集計する。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:tcpdump:-c","kind":"option","command":"tcpdump","option":"-c","text":"tcpdump -c N: N パケット取得したら終了する。シェル芸では -c 1 で短く取得し、grep や awk で必要部分を読む。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:tcpdump:-x","kind":"option","command":"tcpdump","option":"-x","text":"tcpdump -x: パケット内容を16進で表示する。ICMP などのパケット中身をテキスト処理する前段に使う。通常は権限が必要。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:whois:basic","kind":"note","command":"whois","option":"","text":"whois はドメイン登録情報を問い合わせる。未登録判定はレジストリごとに文言が違うため、grep する文字列を対象 TLD に合わせる。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:openssl:s_client","kind":"option","command":"openssl","option":"s_client -connect","text":"openssl s_client -connect host:443 は TLS サーバへ接続して証明書情報を得る。標準エラーも出るため |& で後段へ渡すと扱いやすい。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:openssl:x509-dates","kind":"option","command":"openssl","option":"x509 -noout -dates","text":"openssl x509 -noout -dates は証明書の notBefore と notAfter を表示する。s_client -showcerts の出力から証明書期限を確認できる。","source":"https://xztaityozx.hatenablog.com/entry/2021/12/22/230037"}
+{"id":"man:awk:NF","kind":"pattern","command":"awk","option":"NF","text":"awk 'NF {print $NF}' は空のレコードを飛ばし、各行の最終フィールドを出力する。NF が 0 のときの $NF は $0 になるので条件を付ける。","source":"man awk"}
+{"id":"man:awk:FNR","kind":"pattern","command":"awk","option":"FNR","text":"awk 'FNR > 1' a.tsv b.tsv で各ファイルの先頭行を読み飛ばす。FNR は入力ファイルが替わるたびに 1 から数え直す。","source":"man awk"}
+{"id":"man:awk:-v","kind":"option","command":"awk","option":"-v","text":"awk -v min=\"$limit\" '$2 >= min' のようにシェル変数の値をプログラムの外から渡す。-v の代入は BEGIN の実行前に有効になる。","source":"man awk"}
+{"id":"man:awk:OFS","kind":"pattern","command":"awk","option":"OFS","text":"awk 'BEGIN {OFS=\"\\t\"} {print $3,$1}' で列を並べ替えてタブ区切りで出力する。OFS が入るのは print の引数をカンマで区切った位置。","source":"man awk"}
+{"id":"man:sed:-n","kind":"option","command":"sed","option":"-n","text":"sed -n '5,8p' は5行目から8行目までを両端込みで表示する。-n が自動出力を抑えるので、p で指定した行が二重に出ない。","source":"man sed"}
+{"id":"man:sed:-E","kind":"option","command":"sed","option":"-E","text":"sed -E 's/^([0-9]+)-([0-9]+)$/\\2:\\1/' は数字の組の順を入れ替える。拡張正規表現では丸括弧で捕捉し、置換側で番号を参照する。","source":"man sed"}
+{"id":"man:sed:-e","kind":"option","command":"sed","option":"-e","text":"sed -e 's/^[[:blank:]]*//' -e '/^$/d' は行頭の空白やタブを除いた後、空になった行を削る。編集命令は指定順に同じ行へ作用する。","source":"man sed"}
+{"id":"man:sed:-s","kind":"option","command":"sed","option":"-s","text":"GNU sed -s '1d' a b は各ファイルの1行目を除く。複数の入力を別々に扱うため、行番号や範囲指定がファイルごとにリセットされる。","source":"man sed"}
+{"id":"man:grep:-F","kind":"option","command":"grep","option":"-F","text":"grep -F -- \"$needle\" で変数の内容を固定文字列として検索する。ピリオドや角括弧はそのまま照合され、先頭のハイフンは -- で保護できる。","source":"grep --help"}
+{"id":"man:grep:-x","kind":"option","command":"grep","option":"-x","text":"grep -Fx -f keys.txt rows.txt はキー一覧のいずれかと行全体が一致する行を選ぶ。部分一致を防ぎ、入力側の順序と重複を保つ。","source":"grep --help"}
+{"id":"man:grep:-v","kind":"option","command":"grep","option":"-v","text":"grep -Ev '^[[:space:]]*(#|$)' は空白だけの行と、最初の非空白文字が # の行を除く。データの途中にある # は残る。","source":"grep --help"}
+{"id":"man:sort:-k","kind":"option","command":"sort","option":"-k","text":"sort -t: -k2,2n -k1,1 はコロン区切りの第2列を数値順にし、同値なら第1列で比較する。キーの終了列を明示して後続列を切り離す。","source":"sort --help"}
+{"id":"man:sort:-s","kind":"option","command":"sort","option":"-s","text":"sort -s -k1,1 は同じキーを持つ行の入力順を保つ。通常の最終比較で行全体が使われるのを抑え、既存の並びをグループ内に残せる。","source":"sort --help"}
+{"id":"man:sort:-V","kind":"option","command":"sort","option":"-V","text":"sort -V は文字列に埋め込まれた数字のまとまりを考慮する。part2 と part10 のような連番付きの名前を数の順に並べたいときに使う。","source":"sort --help"}
+{"id":"man:sort:-h","kind":"option","command":"sort","option":"-h","text":"sort -h は 900K や 2M のような単位付きサイズの比較に使う。丸め済みの表示値では大小を区別できない場合があるので、厳密な順位には元のバイト数を使う。","source":"sort --help"}
+{"id":"man:sort:-C","kind":"option","command":"sort","option":"-C","text":"LC_ALL=C sort -C list.txt はバイト順に整列済みなら終了値 0 を返す。行を出力せず、並べ替えを省けるか判定する。検査と後続処理でロケールを揃える。","source":"sort --help"}
+{"id":"man:uniq:-c","kind":"option","command":"uniq","option":"-c","text":"sort | uniq -c は同じ行を隣接させてから連続回数を先頭に付ける。入力順に現れる連続区間の長さが必要な場合は sort を省く。","source":"uniq --help"}
+{"id":"man:uniq:-d","kind":"option","command":"uniq","option":"-d","text":"uniq -d は連続して2回以上現れた行を各まとまりから1行だけ出す。離れた場所の重複も探す場合は先に同じ行を集める。","source":"uniq --help"}
+{"id":"man:uniq:-f","kind":"option","command":"uniq","option":"-f","text":"uniq -f 1 は先頭の1フィールドを比較から外す。行頭の時刻だけが異なる連続ログをまとめ、各区間の最初の行を時刻ごと残す用途に使える。","source":"uniq --help"}
+{"id":"man:xargs:-0","kind":"option","command":"xargs","option":"-0","text":"xargs -0 は NUL ごとに引数を区切る。find の -print0 と組み合わせれば、ファイル名中の空白、引用符、改行をそのまま1引数に保てる。","source":"xargs --help"}
+{"id":"man:xargs:-n","kind":"option","command":"xargs","option":"-n","text":"xargs -n 8 は1回の起動に渡す入力引数を最大8個に制限する。末尾の組やコマンド行の長さ制限に達した組は8個未満になることがある。","source":"xargs --help"}
+{"id":"man:xargs:-r","kind":"option","command":"xargs","option":"-r","text":"GNU xargs -r は入力から引数を一つも得られなかった場合にコマンドを起動しない。空の検索結果から不要な出力が作られるのを防ぐ。","source":"xargs --help"}
+{"id":"man:find:-name","kind":"option","command":"find","option":"-name","text":"find . -type f -name '*.tsv' は通常ファイルの末尾の名前にパターンを照合する。ワイルドカードは引用してシェルによる事前展開を防ぐ。","source":"man find"}
+{"id":"man:find:-maxdepth","kind":"option","command":"find","option":"-maxdepth","text":"find . -maxdepth 1 -type f で直下の通常ファイルを列挙する。起点自身が深さ 0、その直下が深さ 1 に対応する。","source":"man find"}
+{"id":"man:find:-size","kind":"option","command":"find","option":"-size","text":"find . -type f -size +1024c は 1024 バイトを超える通常ファイルを選ぶ。c でバイト単位を指定するとブロック単位への切り上げを避けられる。","source":"man find"}
+{"id":"man:find:-printf","kind":"option","command":"find","option":"-printf","text":"GNU find . -type f -printf '%s\\n' は各ファイルのサイズをバイト単位で1行ずつ出す。改行は書式に含める。名前に依存せずサイズを集計できる。","source":"man find"}
+{"id":"man:cut:-f","kind":"option","command":"cut","option":"-f","text":"cut -f2,4- はタブ区切りの第2列と第4列以降を選ぶ。列は入力に現れる順に出るので、出力の並べ替えには awk の print が使える。","source":"cut --help"}
+{"id":"man:cut:-s","kind":"option","command":"cut","option":"-s","text":"cut -s -d= -f2- は等号を含む行だけを対象に最初の等号より後を出す。値の中にある2個目以降の等号は残る。","source":"cut --help"}
+{"id":"man:cut:--complement","kind":"option","command":"cut","option":"--complement","text":"cut -d: --complement -f3 はコロン区切りの第3列だけを除く。末尾の列数が一定でない表でも残す範囲を列挙せずに済む。","source":"cut --help"}
+{"id":"man:tr:-d","kind":"option","command":"tr","option":"-d","text":"tr -d '\\r' は入力に含まれる復帰文字をすべて取り除く。行末の CR だけを消したいときは、行内の CR も消える点に注意する。","source":"tr --help"}
+{"id":"man:tr:-s","kind":"option","command":"tr","option":"-s","text":"tr -s ' ' は連続した半角スペースを1個に縮める。行頭と行末にも1個は残り、タブは対象に含まれない。","source":"tr --help"}
+{"id":"man:wc:-c","kind":"option","command":"wc","option":"-c","text":"wc -c < payload は入力のバイト数だけを出す。リダイレクトで渡すとファイル名が付かない。末尾の改行もバイト数に含まれる。","source":"wc --help"}
+{"id":"man:wc:-m","kind":"option","command":"wc","option":"-m","text":"wc -m は現在のロケールで文字を数える。UTF-8 で日本語を含む入力の文字数を調べる場合に使う。結合文字は見た目の1文字と数え方が異なる場合がある。","source":"wc --help"}
+{"id":"man:head:-c","kind":"option","command":"head","option":"-c","text":"head -c 16 は先頭から最大16バイトを出力する。バイナリの先頭を調べるときは od に渡すと制御文字を端末に出さずに済む。","source":"head --help"}
+{"id":"man:head:-n","kind":"option","command":"head","option":"-n","text":"head -n -2 は末尾の2行を除いて出力する。最終行まで読んで初めて確定する集計行を取り除くときに使える。負数指定は実装に依存する。","source":"head --help"}
+{"id":"man:tail:-n","kind":"option","command":"tail","option":"-n","text":"tail -n +4 は先頭を1行目として4行目から末尾まで出す。先頭に固定長の説明が3行ある表の取り込みに使える。","source":"man tail"}
+{"id":"man:tail:-c","kind":"option","command":"tail","option":"-c","text":"tail -c +5 で先頭4バイトを読み飛ばす。プラス付きの開始位置は1から数える。固定長のヘッダを除いて後続のバイト列を渡せる。","source":"man tail"}
+{"id":"man:seq:-w","kind":"option","command":"seq","option":"-w","text":"seq -w 8 11 は 08 から 11 まで桁を揃えて出力する。ファイル名の連番を辞書順でも同じ順序に保ちたいときに使う。","source":"seq --help"}
+{"id":"man:seq:-s","kind":"option","command":"seq","option":"-s","text":"seq -s, 1 2 7 は初項 1、増分 2、上限 7 の列を 1,3,5,7 と出す。区切り文字は数の間だけに入り、最後は改行になる。","source":"seq --help"}
+{"id":"man:paste:-s","kind":"option","command":"paste","option":"-s","text":"paste -s -d, は標準入力の各行をカンマでつないで1行にする。入力中のカンマや引用符をエスケープする機能はない。","source":"paste --help"}
+{"id":"man:paste:-d","kind":"option","command":"paste","option":"-d","text":"paste -d: - - は標準入力から順に2行ずつ読み、コロン区切りで横に並べる。行数が奇数なら最後の右欄は空になる。","source":"paste --help"}
+{"id":"man:join:-t","kind":"option","command":"join","option":"-t","text":"join -t: left right はコロン区切りの第1列をキーに行を結合する。両方の表を同じロケールで sort -t: -k1,1 に通しておく。重複キーでは該当する行の組がすべて出る。","source":"join --help"}
+{"id":"man:join:-v","kind":"option","command":"join","option":"-v","text":"join -v 1 left right は左側だけにあるキーの行を出力する。既定では各表の第1フィールドを照合するので、先にそのキーで両方を整列しておく。","source":"join --help"}
+{"id":"man:join:-a","kind":"option","command":"join","option":"-a","text":"join -t: -a1 -o 0,1.2,2.2 -e NA left right で整列済みの2表からキーと各表の第2列を出す。左側にしかないキーも保持し、欠損欄を NA で埋める。","source":"join --help"}
+{"id":"man:comm:-1","kind":"option","command":"comm","option":"-1","text":"comm -12 a b は整列済みの2ファイルから共通行だけを出す。重複があると両側で対にできる回数だけ出るので、集合の積には先に sort -u を使う。","source":"comm --help"}
+{"id":"man:comm:-3","kind":"option","command":"comm","option":"-3","text":"comm -3 old new は共通行を省く。整列済みの old にだけある行は左端、new にだけある行はタブ1個の後に出る。入力ごとに並べ替えの条件を揃える。","source":"comm --help"}
+{"id":"man:fmt:-s","kind":"option","command":"fmt","option":"-s","text":"fmt -s -w 60 は元の短い行を結合せず、長い行だけを語の境界で折り返す。空白のない長い語は指定幅を超えることがある。","source":"fmt --help"}
+{"id":"man:perl:-n","kind":"option","command":"perl","option":"-n","text":"perl -ne 'print if /[0-9]{4}$/' は入力を1行ずつ読み、行末が数字4桁以上の行だけを表示する。-n のループには自動出力がない。","source":"perl --help"}
+{"id":"man:perl:-p","kind":"option","command":"perl","option":"-p","text":"perl -pe 's/ +/\\t/g' は各行で連続する半角スペースをタブ1個に置き換える。-p が処理後の行を出力するので、置換のない行も残る。","source":"perl --help"}
+{"id":"man:rev:basic","kind":"note","command":"rev","option":"","text":"rev は各行の文字の並びを逆にし、行どうしの順序は保つ。rev | cut -d. -f1 | rev で最後のピリオド以降を取り出せる。ピリオドのない行は全体が残る。","source":"rev --help"}
+{"id":"man:tac:-s","kind":"option","command":"tac","option":"-s","text":"tac -s ':' はコロンまでを1レコードとして逆順に並べる。区切りは直前のレコードに付くため、末尾に区切りがある x:y:z: は z:y:x: になる。","source":"tac --help"}
+{"id":"man:zcat:basic","kind":"note","command":"zcat","option":"","text":"zcat events.gz | wc -l は gzip データを展開しながら改行数を数える。展開先のファイルを作らずに済む。破損を見落とさないよう展開側の終了状態も確認する。","source":"zcat --help"}
+{"id":"man:wget:-O","kind":"option","command":"wget","option":"-O","text":"wget -O - は取得した内容を標準出力へ送る。小文字の -o はログの出力先を指定するので、本文をパイプへ渡すときは大文字を使う。","source":"man wget"}
+{"id":"man:curl:-S","kind":"option","command":"curl","option":"-S","text":"curl -sS は進捗表示を抑え、失敗時の診断は標準エラーに残す。HTTP エラーを終了状態で扱う場合は -f も指定する。通信できる環境でのみ使える。","source":"man curl"}
+{"id":"man:factor:basic","kind":"note","command":"factor","option":"","text":"factor は引数に並べた正の整数をそれぞれ素因数に分解する。factor 12 の結果ではコロンの後に 2 が2回と 3 が1回現れる。引数を省くと標準入力を読む。","source":"factor --help"}
+{"id":"man:nkf:-g","kind":"option","command":"nkf","option":"-g","text":"nkf -g text.txt は入力の文字コードを推定して名前を表示する。短い入力や ASCII のみのデータでは元の符号化を一意に決められないため、推定値として扱う。","source":"nkf --help (2.1.5)"}
+{"id":"man:nkf:-Lu","kind":"option","command":"nkf","option":"-Lu","text":"nkf -W -w -Lu は UTF-8 の入力を UTF-8 で出力し、改行を LF に揃える。大文字の -W は入力、小文字の -w は出力の符号化を指定する。","source":"nkf --help (2.1.5)"}
+{"id":"man:printf:basic","kind":"note","command":"printf","option":"","text":"Bash の printf '%s\\n' \"$@\" は書式を繰り返し、引数を順に改行付きで出す。値の中の % を書式にしないよう書式文字列は固定する。引数が0個のときも空行が1行出る。","source":"Bash help printf"}
+{"id":"man:printf:-v","kind":"option","command":"printf","option":"-v","text":"Bash の printf -v tag 'run-%04d' 7 は run-0007 を変数 tag に代入する。標準出力を使わず、コマンド置換による末尾改行の除去も起きない。","source":"Bash help printf"}
+{"id":"man:printf:%q","kind":"pattern","command":"printf","option":"%q","text":"Bash の printf '%q\\n' \"$value\" は空白や制御文字を含む値をシェルの引用形式で表示する。見分けにくい末尾の空白や改行を調べるときに使える。","source":"Bash help printf"}
+{"id":"man:yes:basic","kind":"note","command":"yes","option":"","text":"yes ok | head -n 3 は同じ内容の行を3行だけ出力する。yes 自体は繰り返し続けるため受け手で上限を設ける。pipefail 有効時はパイプ切断で失敗扱いになり得る。","source":"yes --help"}
+{"id":"man:fold:-b","kind":"option","command":"fold","option":"-b","text":"fold -b -w 8 はバイト数で幅を数える。ASCII の固定長データを8バイトずつ改行して表示する用途に向く。複数バイトの文字は途中で分かれることがある。","source":"fold --help"}
+{"id":"man:fold:-s","kind":"option","command":"fold","option":"-s","text":"fold -s -w 50 は幅を超えそうなときに空白での折り返しを優先する。幅の中に空白がなければ長い語の途中でも改行する。","source":"fold --help"}
+{"id":"man:xxd:-p","kind":"option","command":"xxd","option":"-p","text":"xxd -p -c 1 は入力を1バイトずつ2桁の16進数にして各行へ出す。オフセットや文字表示が付かないので、バイト値の頻度集計に使える。","source":"man xxd"}
+{"id":"man:xxd:-r","kind":"option","command":"xxd","option":"-r","text":"xxd -r -p は平文の16進ダンプをバイト列に戻す。空白や改行を含む入力も扱える。不要な文字を読み飛ばす場合があるので形式検査は別に行う。","source":"man xxd"}
+{"id":"man:jq:-r","kind":"option","command":"jq","option":"-r","text":"jq -r '.items[].name' は配列の各要素から name を取り出し、文字列なら JSON の引用符を外して出す。値に改行が含まれる場合は1要素が複数行になる。","source":"man jq"}
+{"id":"man:jq:-R","kind":"option","command":"jq","option":"-R","text":"jq -R . は入力を行ごとに文字列として読み、JSON 文字列に変換する。引用符やバックスラッシュのエスケープを手で組み立てずに済む。","source":"man jq"}
+{"id":"man:jq:-s","kind":"option","command":"jq","option":"-s","text":"jq -s 'map(.count) | add // 0' は複数の JSON オブジェクトを配列にまとめて count の合計を求める。空入力は 0 になり、全データを保持するだけのメモリが必要。","source":"man jq"}
+{"id":"man:jq:--arg","kind":"option","command":"jq","option":"--arg","text":"jq --arg key \"$name\" '.[$key]' はシェル変数を文字列として渡し、同名のキーを参照する。キーに空白やピリオドがあってもフィルタの構文に影響しない。","source":"man jq"}
+{"id":"man:jq:-c","kind":"option","command":"jq","option":"-c","text":"jq -c '.[]' は配列の要素をそれぞれコンパクトな JSON で1行ずつ出す。文字列の中の改行はエスケープされ、後段で行を単位に数えられる。","source":"man jq"}
+{"id":"man:nl:-b","kind":"option","command":"nl","option":"-b","text":"nl -ba -w1 は本文の空行にも番号を付ける。-w1 は番号欄の最小幅を1桁にし、先頭の余分な空白を減らす。既定の区切りはタブ。","source":"nl --help"}
+{"id":"man:expand:-t","kind":"option","command":"expand","option":"-t","text":"expand -t 4 はタブ位置を4桁間隔とし、次のタブ位置まで空白で埋める。タブ1個に対応する空白の数は直前の表示位置で変わる。","source":"expand --help"}
+{"id":"man:od:-A","kind":"option","command":"od","option":"-A","text":"od -An -tu1 はアドレスを省き、各バイトを符号なし10進数で表示する。重複行が * に省略されるのを防ぐには -v を加える。","source":"od --help"}
