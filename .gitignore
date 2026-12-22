@@ -1,6 +1,7 @@
 .serena/
 node_modules/
 dist/
+data/corpus/
 data/knowledge/man.jsonl
 data/knowledge/man.vectors.jsonl
 data/knowledge/man.vectors.json

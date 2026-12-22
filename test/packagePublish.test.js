@@ -35,7 +35,9 @@ describe("npm publish metadata", () => {
       "scripts",
       "wasm",
       "policies",
-      "data",
+      "data/knowledge/shellgei-basic.jsonl",
+      "data/knowledge/shellgei-man-profile.json",
+      "!data/corpus",
       "!data/knowledge/man.jsonl",
       "!data/knowledge/man.vectors.jsonl",
       "!data/knowledge/man.vectors.json",
@@ -59,6 +61,7 @@ describe("npm publish metadata", () => {
   it("excludes locally generated man knowledge artifacts", () => {
     const ignoredPaths = readFileSync(path.join(repoRoot, ".gitignore"), "utf8").split(/\r?\n/);
 
+    expect(ignoredPaths).toContain("data/corpus/");
     expect(ignoredPaths).toContain("data/knowledge/man.jsonl");
     expect(ignoredPaths).toContain("data/knowledge/man.vectors.jsonl");
     expect(ignoredPaths).toContain("data/knowledge/man.vectors.json");
@@ -182,9 +185,14 @@ describe("npm publish metadata", () => {
         await writeFile(artifact, "test generated database", { flag: "wx" });
         createdArtifacts.push(artifact);
       }
+      const corpusDir = path.join(repoRoot, "data/corpus");
+      await mkdir(corpusDir, { recursive: true });
+      const corpusArtifact = path.join(corpusDir, `${path.basename(tempDir)}.jsonl`);
+      await writeFile(corpusArtifact, "test local corpus", { flag: "wx" });
+      createdArtifacts.push(corpusArtifact);
       const stdout = execFileSync(
         "npm",
-        ["pack", "--dry-run", "--json", "--pack-destination", packDir],
+        ["pack", "--dry-run", "--json", "--ignore-scripts", "--offline", "--pack-destination", packDir],
         {
           cwd: repoRoot,
           encoding: "utf8",
@@ -199,9 +207,11 @@ describe("npm publish metadata", () => {
         expect(packedPaths).toContain(modulePath);
       }
       expect(packedPaths).not.toContain("data/knowledge/man.jsonl");
+      expect(packedPaths.some((file) => file.startsWith("data/corpus/"))).toBe(false);
       expect(packedPaths).not.toContain("data/knowledge/man.vectors.jsonl");
       expect(packedPaths).not.toContain("data/knowledge/man.vectors.json");
       expect(packedPaths).toContain("data/knowledge/shellgei-basic.jsonl");
+      expect(packedPaths).toContain("data/knowledge/shellgei-man-profile.json");
       expect(packedPaths).not.toContain("data/knowledge/shellgei-basic.vectors.jsonl");
       for (const artifact of generatedArtifacts) expect(packedPaths).not.toContain(path.relative(repoRoot, artifact));
       for (const legacy of ["ruriEmbedder.js", "vectorFile.js", "vectorSearch.js"]) {
