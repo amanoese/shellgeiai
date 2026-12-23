@@ -35,6 +35,7 @@
  * @property {EngineContinuation} [continuation]
  * @property {EngineToolResult[]} [toolResults]
  * @property {AbortSignal} [signal]
+ * @property {"none"} [toolChoice]
  */
 
 /**

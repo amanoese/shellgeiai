@@ -26,6 +26,10 @@ export async function runSolveOrchestrator(session) {
   }
 
   const execution = createExecutionSummary({ results, taskOrder, control });
+  if (!execution.candidates.some((candidate) => candidate.finalCheck.passed)) {
+    const failed = results.find((result) => result.generationFailure);
+    if (failed) throw failed.generationFailure.error;
+  }
   reportSolveProgress(session, {
     type: "session-finished",
     attemptCount: execution.attempts.length,

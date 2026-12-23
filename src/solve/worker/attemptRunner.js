@@ -76,33 +76,34 @@ export async function runWorkerAttempt({ session, task, control, workerState, it
     workerTask: task,
     bestCandidate
   };
-  let generated;
+  const toolCalls = [];
+  let engineResult;
   try {
-    generated = await generateWorkerCommand({
+    ({ engineResult } = await generateWorkerCommand({
       engine: session.engine,
       context,
       toolRegistry: session.toolRegistry,
+      toolCalls,
       signal
-    });
+    }));
   } catch (error) {
     const cancellationReason = getRoutineCancellationReason({ error, signal, session, control });
     if (cancellationReason) {
       return createStoppedGenerationResult({ session, task, workerState, reason: cancellationReason });
     }
-    if (!(error instanceof WorkerToolLoopError) && !bestCandidate) {
-      throw error;
-    }
     throwIfExternalSessionAborted(session);
+    const toolLoopError = error instanceof WorkerToolLoopError;
+    const generationFailure = !toolLoopError && !bestCandidate ? { error } : undefined;
     // Unexpected provider errors may contain request details or credentials.
-    const message = error instanceof WorkerToolLoopError
-      ? error.message
-      : "Command generation failed during improvement.";
+    let message = "Command generation failed.";
+    if (toolLoopError) message = error.message;
+    else if (bestCandidate) message = "Command generation failed during improvement.";
 
     const attempt = createGenerationFailedAttempt({
       task,
       iteration,
       reason: message,
-      toolCalls: error?.toolCalls ?? []
+      toolCalls
     });
     workerState.phase = "idle";
     reportWorkerState(session, task, "idle");
@@ -110,15 +111,14 @@ export async function runWorkerAttempt({ session, task, control, workerState, it
     return {
       attempt,
       state: "idle",
-      stopReason: error instanceof WorkerToolLoopError ? "" : message,
+      stopReason: toolLoopError ? "" : message,
       explanation: "",
       command: "",
       passed: false,
-      reason: message
+      reason: message,
+      generationFailure
     };
   }
-  const { engineResult, toolCalls } = generated;
-
   reportSolveProgress(session, {
     type: "attempt-started",
     workerId: task.workerId,

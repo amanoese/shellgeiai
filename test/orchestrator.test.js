@@ -120,6 +120,68 @@ describe("orchestrator generation cancellation", () => {
   });
 });
 
+describe("orchestrator generation failures", () => {
+  it("keeps a passing candidate when another worker fails after knowledge lookup", async () => {
+    const providerError = new Error("provider unavailable");
+    providerError.toolCalls = [{ callId: "private provider data" }];
+    const candidatePassed = Promise.withResolvers();
+    const session = {
+      problem: { problemText: "print ok" }, workdir: "/tmp", selectorName: "best-score-wins",
+      engine: {
+        name: "fake",
+        async generateTurn({ context, continuation }) {
+          if (context.workerId === "worker-1") return { type: "command", command: "printf ok" };
+          if (!continuation) return { type: "tool_calls",
+            calls: [{ id: "c1", name: "search_knowledge", arguments: { query: "printf" } }], continuation: {} };
+          await candidatePassed.promise;
+          throw providerError;
+        }
+      },
+      toolRegistry: {
+        definitions: () => [],
+        execute: vi.fn(async () => ({
+          ok: true, validatedArguments: { query: "printf" },
+          value: { records: [{ id: "man:printf", text: "private record" }] }
+        }))
+      },
+      runner: { run: vi.fn(async () => ({ stdout: "ok", stderr: "", exitCode: 0, durationMs: 1 })) },
+      judge: { judge: async () => ({ passed: true, reason: "ok" }) },
+      onProgress: event => {
+        if (event.type === "worker-finished" && event.passed) candidatePassed.resolve();
+      },
+      plan: { parallelism: 2, workerTasks: ["worker-1", "worker-2"].map(workerId => ({ workerId, strategy: "default", maxAttempts: 1 })) }
+    };
+
+    const result = await runSolveOrchestrator(session);
+
+    expect(result.candidates[0]).toMatchObject({ command: "printf ok", finalCheck: { passed: true } });
+    expect(result.workerSummaries[1]).toMatchObject({ workerId: "worker-2", passed: false, reason: "Command generation failed." });
+    expect(result.attempts[1]).toMatchObject({ workerId: "worker-2", command: "", passed: false, failureReason: "Command generation failed." });
+    expect(result.attempts[1].toolCalls).toEqual([{
+      name: "search_knowledge", arguments: { query: "printf" }, status: "completed",
+      resultCount: 1, recordIds: ["man:printf"]
+    }]);
+    expect(result.failedWorkerCount).toBe(1);
+    expect(session.toolRegistry.execute).toHaveBeenCalledOnce();
+    expect(session.runner.run).toHaveBeenCalledOnce();
+    expect(JSON.stringify(result)).not.toContain(providerError.message);
+    expect(JSON.stringify(result)).not.toContain("private");
+  });
+
+  it("still reports the provider error when no worker can generate a passing candidate", async () => {
+    const providerError = new Error("provider unavailable");
+    const generateCommand = vi.fn(async () => { throw providerError; });
+    const session = {
+      problem: { problemText: "print ok" }, workdir: "/tmp", selectorName: "best-score-wins",
+      engine: { name: "fake", generateCommand },
+      plan: { parallelism: 1, workerTasks: ["worker-1", "worker-2"].map(workerId => ({ workerId, strategy: "default", maxAttempts: 1 })) }
+    };
+
+    await expect(runSolveOrchestrator(session)).rejects.toBe(providerError);
+    expect(generateCommand).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("createExecutionSummary", () => {
   it("orders results by task order and counts failed workers", () => {
     const failedWorkerResult = {
@@ -489,7 +551,7 @@ describe("runWorkerAttempt", () => {
     expect(runnerRun).not.toHaveBeenCalled();
   });
 
-  it("preserves provider exceptions even when a stop was requested concurrently", async () => {
+  it("records a provider exception as a failure even when a stop was requested concurrently", async () => {
     const workerController = new AbortController();
     const providerError = new Error("provider unavailable");
     await expect(runWorkerAttempt({ session: { problem: { problemText: "print ok" }, workdir: "/tmp",
@@ -497,7 +559,9 @@ describe("runWorkerAttempt", () => {
       control: { stopRequested: true, stopReason: "stop requested" },
       task: { workerId: "worker-1", strategy: "default", maxAttempts: 1 },
       workerState: { abortController: workerController }, iteration: 0, attempts: []
-    })).rejects.toBe(providerError);
+    })).resolves.toMatchObject({ generationFailure: { error: providerError }, attempt: {
+      passed: false, failureReason: "Command generation failed."
+    } });
   });
 
   it("forwards normalized read-only Docker devices to the runner", async () => {
@@ -675,7 +739,7 @@ describe("runWorkerAttempt", () => {
     expect(runnerRun).not.toHaveBeenCalled();
   });
 
-  it("preserves unrelated Engine generation exceptions", async () => {
+  it("records Engine generation exceptions with a safe diagnostic", async () => {
     const providerError = new Error("provider unavailable");
     const session = {
       problem: { problemText: "List files", expectedOutput: "" },
@@ -692,6 +756,8 @@ describe("runWorkerAttempt", () => {
         iteration: 0,
         attempts: []
       })
-    ).rejects.toBe(providerError);
+    ).resolves.toMatchObject({ generationFailure: { error: providerError }, attempt: {
+      passed: false, failureReason: "Command generation failed."
+    } });
   });
 });

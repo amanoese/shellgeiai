@@ -215,7 +215,7 @@ describe("generateWorkerCommand", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("continues after one Tool call with a public result and a bounded summary", async () => {
+  it("continues after one Tool call with a public result and disables further Tool calls", async () => {
     const rawRecord = {
       id: "man:awk:-F",
       command: "awk",
@@ -257,9 +257,14 @@ describe("generateWorkerCommand", () => {
       name: "search_knowledge",
       arguments: { query: "  awk fields  " }
     });
+    expect(engine.generateTurn).toHaveBeenNthCalledWith(1, {
+      context,
+      tools: toolRegistry.definitions()
+    });
     expect(engine.generateTurn).toHaveBeenNthCalledWith(2, {
       context,
       tools: toolRegistry.definitions(),
+      toolChoice: "none",
       continuation: firstTurn.continuation,
       toolResults: [
         {

@@ -128,6 +128,8 @@ shellgeiai logs show <run-id>
 
 Worker は Judge に合格した後も、試行回数と時間予算が残っていればシェル芸スコアの改善を試みます。各改善案を安全性検査・実行・判定し、合格した最も高得点の案を保持します。期待出力がない場合は、初回成功時と `trim()` 後の出力が一致することも必要です。一致は未知の入力に対する正しさを保証しません。`first-pass-wins` は最初に成功した worker の改善を待ち、`best-score-wins` は worker ごとの最良案を比較します。追加の実行と LLM 呼び出しにより、回答までの時間と API 使用量が増える場合があります。`--writable-workdir` を使う場合は、追加実行でも workdir が変更される可能性があります。
 
+候補生成中にプロバイダーのエラーが発生しても、それまでに合格した候補や別の Worker が合格した候補は選考に残り、生成失敗は Worker ごとに記録されます。どの Worker も合格候補を得られなかった場合は、発生したプロバイダーのエラーを返します。
+
 シェル芸スコア `length-artistry-v1` は、文字数 `L` と、発想・芸術性を統合した芸術点 `A`（0〜100）から計算します。
 
 ```text
@@ -163,7 +165,7 @@ shellgeiai solve "loop device の内容を調査" \
 
 Planner へ渡す record は、信頼済みの命令ではなく任意の参考情報として扱います。関連する command を variant、`toolBias`、`toolSuggestions` の選択に利用できますが、より安全または適切な別案を選んでも構いません。
 
-Worker への古い無条件の knowledge hint 注入は廃止しました。`worker` / `all` では、各 Worker attempt が `search_knowledge` を最大1回呼び出せ、1回の結果は最大5 records です。retry した次の attempt には新しい1回分の Tool call budget があります。
+Worker への古い無条件の knowledge hint 注入は廃止しました。`worker` / `all` では、各 Worker attempt が `search_knowledge` を最大1回呼び出せ、1回の結果は最大5 records です。検索結果の再送時は `tool_choice: "none"` を指定してコマンドの生成へ進みます。次の attempt でも1回検索できます。
 
 現在、native Tool Calling に対応する engine は API engine（互換 class 名は `OpenAIEngine`、`--engine api` / `--engine openai`）です。OpenRouter / OpenAI / 互換 gateway の共通設定を使います。Tool Calling 非対応 engine でも `off` / `planner` は利用できますが、`worker` / `all` は Planner 実行前に説明的なエラーで停止します。
 

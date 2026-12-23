@@ -22,24 +22,21 @@ function createToolCallSummary(call, toolResult) {
   };
 }
 
-export async function generateWorkerCommand({ engine, context, toolRegistry, signal }) {
+export async function generateWorkerCommand({ engine, context, toolRegistry, signal, toolCalls = [] }) {
   signal?.throwIfAborted();
   if (!toolRegistry) {
     const engineResult = await (signal
       ? engine.generateCommand(context, { signal })
       : engine.generateCommand(context));
     signal?.throwIfAborted();
-    return {
-      engineResult,
-      toolCalls: []
-    };
+    return { engineResult, toolCalls };
   }
 
   const tools = toolRegistry.definitions();
   const firstTurn = await engine.generateTurn({ context, tools, ...(signal ? { signal } : {}) });
   signal?.throwIfAborted();
   if (firstTurn?.type === "command") {
-    return { engineResult: firstTurn, toolCalls: [] };
+    return { engineResult: firstTurn, toolCalls };
   }
   if (
     firstTurn?.type !== "tool_calls" ||
@@ -55,12 +52,14 @@ export async function generateWorkerCommand({ engine, context, toolRegistry, sig
     name: call.name,
     arguments: call.arguments
   }), signal);
-  const summary = createToolCallSummary(call, toolResult);
+  // Keep only the host summary, even if the provider fails on the next turn.
+  toolCalls.push(createToolCallSummary(call, toolResult));
   signal?.throwIfAborted();
   const { validatedArguments: _validatedArguments, ...publicToolResult } = toolResult;
   const finalTurn = await engine.generateTurn({
     context,
     tools,
+    toolChoice: "none",
     ...(signal ? { signal } : {}),
     continuation: firstTurn.continuation,
     toolResults: [{ callId: call.id, result: publicToolResult }]
@@ -68,11 +67,8 @@ export async function generateWorkerCommand({ engine, context, toolRegistry, sig
   signal?.throwIfAborted();
 
   if (finalTurn?.type !== "command") {
-    throw new WorkerToolLoopError("Worker Tool call limit exceeded.", [summary]);
+    throw new WorkerToolLoopError("Worker Tool call limit exceeded.", toolCalls);
   }
 
-  return {
-    engineResult: finalTurn,
-    toolCalls: [summary]
-  };
+  return { engineResult: finalTurn, toolCalls };
 }

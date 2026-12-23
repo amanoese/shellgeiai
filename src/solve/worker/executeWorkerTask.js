@@ -36,6 +36,7 @@ export async function executeWorkerTask(session, task, control, workerState) {
   let finalState = "idle";
   let bestAttempt = null;
   let baselineOutput;
+  let generationFailure;
   reportSolveProgress(session, {
     type: "worker-started",
     workerId: task.workerId,
@@ -96,6 +97,7 @@ export async function executeWorkerTask(session, task, control, workerState) {
 
     if (result.stopReason) {
       stopReason = result.stopReason;
+      generationFailure = result.generationFailure;
       break;
     }
   }
@@ -134,6 +136,7 @@ export async function executeWorkerTask(session, task, control, workerState) {
   return {
     attempts,
     candidate,
-    workerSummary
+    workerSummary,
+    generationFailure
   };
 }

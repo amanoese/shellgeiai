@@ -313,7 +313,7 @@ export class OpenAIEngine {
     throw lastError ?? new Error("The API engine returned non-JSON response.");
   }
 
-  async generateTurn({ context, tools, continuation, toolResults = [], signal }) {
+  async generateTurn({ context, tools, continuation, toolResults = [], signal, toolChoice }) {
     if (!Array.isArray(toolResults) || (continuation === undefined && toolResults.length > 0)) {
       throw new Error("The API engine received invalid Tool results.");
     }
@@ -327,29 +327,27 @@ export class OpenAIEngine {
         strict: true
       };
     });
-    const request = continuation !== undefined
-      ? {
-          model: this.model,
-          input: resumeResponsesInput(continuation, toolResults),
-          tools: openaiTools
-        }
-      : {
-          model: this.model,
-          input: [
-            {
-              role: "system",
-              content: [{ type: "input_text", text: buildSystemPrompt() }]
-            },
-            {
-              role: "user",
-              content: [{ type: "input_text", text: buildUserPrompt(context) }]
-            }
-          ],
-          tools: openaiTools
-        };
     const client = await this.#getClient();
-    request.store = false;
-    Object.assign(request, reasoningOptions(this.model));
+    const input = continuation !== undefined
+      ? resumeResponsesInput(continuation, toolResults)
+      : [
+          {
+            role: "system",
+            content: [{ type: "input_text", text: buildSystemPrompt() }]
+          },
+          {
+            role: "user",
+            content: [{ type: "input_text", text: buildUserPrompt(context) }]
+          }
+        ];
+    const request = {
+      model: this.model,
+      input,
+      tools: openaiTools,
+      ...(toolChoice ? { tool_choice: toolChoice } : {}),
+      store: false,
+      ...reasoningOptions(this.model)
+    };
     const response = await requestLlmResponse(client, request, { signal });
 
     if (response?.status != null && response.status !== "completed") {
