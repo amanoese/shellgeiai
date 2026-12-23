@@ -68,10 +68,32 @@ describe("runCli", () => {
     process.exitCode = undefined;
   });
 
-  it("dispatches web with a default or explicit port", async () => {
+  it("dispatches web with a default or explicit host and port", async () => {
     await runCli(["web"]);
     await runCli(["web", "--port", "3100"]);
-    expect(commands.runWebCommand.mock.calls.map(([options]) => options.port)).toEqual([3000, 3100]);
+    await runCli(["web", "--host", "100.75.235.126"]);
+    await runCli(["web", "--host", "::1", "--port", "3200"]);
+    expect(commands.runWebCommand.mock.calls.map(([options]) => options)).toEqual([
+      { host: "127.0.0.1", port: 3000 },
+      { host: "127.0.0.1", port: 3100 },
+      { host: "100.75.235.126", port: 3000 },
+      { host: "::1", port: 3200 }
+    ]);
+  });
+
+  it.each([
+    "", " ", "bad host", "http://127.0.0.1", "127.0.0.1:3000", "127.0.0.1/path",
+    "256.1.1.1", "fe80::1%eth0", "0.0.0.0", "::", "::ffff:0.0.0.0"
+  ])("rejects invalid --host %j before starting the Web UI", async host => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await runCli(["web", "--host", host]);
+      expect(process.exitCode).toBe(1);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("Invalid --host value."));
+      expect(commands.runWebCommand).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("dispatches solve with Commander defaults", async () => {

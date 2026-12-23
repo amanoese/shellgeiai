@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { isIPv6 } from "node:net";
 import { z } from "zod";
 import { JobManager } from "../jobs/jobManager.js";
 import { examples } from "./examples.js";
+import { DEFAULT_WEB_HOST, isLoopback, parseWebHost } from "./host.js";
 import { limits, solveWebJob } from "./solveService.js";
 
-const host = "127.0.0.1";
 const maxBodyBytes = 64 * 1024;
 const assets = new Map([
   ["/", ["index.html", "text/html"]],
@@ -68,7 +69,7 @@ function streamEvents(req, res, jobs, job) {
   else res.end();
 }
 
-async function route(req, res, jobs, csrfToken) {
+async function route(req, res, jobs, csrfToken, webUrl) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
@@ -79,11 +80,10 @@ async function route(req, res, jobs, csrfToken) {
   ].join("; "));
 
   const { method, url, headers } = req;
-  const origin = new URL(`http://${host}:${req.socket.localPort}`);
-  if (headers.host !== origin.host || (headers.origin !== undefined && headers.origin !== origin.origin)) {
+  if (headers.host !== webUrl.host || (headers.origin !== undefined && headers.origin !== webUrl.origin)) {
     return json(res, 403, { error: "接続元を確認できません。" });
   }
-  if (method !== "GET" && (headers.origin !== origin.origin || headers["x-csrf-token"] !== csrfToken)) {
+  if (method !== "GET" && (headers.origin !== webUrl.origin || headers["x-csrf-token"] !== csrfToken)) {
     return json(res, 403, { error: "ページを再読み込みしてください。" });
   }
 
@@ -115,19 +115,32 @@ async function route(req, res, jobs, csrfToken) {
   json(res, 404, { error: "指定されたページが見つかりません。" });
 }
 
-export async function startWebServer({ port = 3000, execute = solveWebJob } = {}) {
+export async function startWebServer({ host = DEFAULT_WEB_HOST, port = 3000, execute = solveWebJob } = {}) {
+  parseWebHost(host);
+  const hostname = isIPv6(host) ? `[${host}]` : host;
+  const webUrl = new URL(`http://${hostname}`);
   const jobs = new JobManager(execute, { timeoutMs: limits.timeBudgetMs });
   const csrfToken = randomBytes(32).toString("hex");
   const server = createServer({ requestTimeout: 15_000 }, (req, res) => {
-    route(req, res, jobs, csrfToken).catch(() => {
+    route(req, res, jobs, csrfToken, webUrl).catch(() => {
       if (res.headersSent) res.destroy();
       else json(res, 500, { error: "サーバーでエラーが発生しました。" });
     });
   });
-  server.listen(port, host);
-  await once(server, "listening");
+  try {
+    server.listen(port, host);
+    await once(server, "listening");
+  } catch (error) {
+    if (error.code === "EADDRNOTAVAIL") {
+      throw new Error(`Cannot listen on ${host}. Use --host with an IP address assigned to this machine.`, { cause: error });
+    }
+    throw error;
+  }
+  const bound = server.address();
+  webUrl.port = String(bound.port);
   return {
-    url: `http://${host}:${server.address().port}`,
+    url: webUrl.origin,
+    loopback: isLoopback(bound.address),
     async close() {
       const closed = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();

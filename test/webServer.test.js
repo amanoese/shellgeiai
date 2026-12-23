@@ -1,5 +1,7 @@
 import { request } from "node:http";
+import { networkInterfaces } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isLoopback } from "../src/web/host.js";
 import { startWebServer } from "../src/web/server.js";
 
 const base = "/api/v1";
@@ -16,18 +18,70 @@ function submit(body = input) {
   return api("/jobs", { method: "POST", headers, body: JSON.stringify(body) });
 }
 
-beforeEach(async () => {
+function capabilitiesStatusWithHost(host) {
+  return new Promise((resolve, reject) => {
+    request(server.url + base + "/capabilities", { headers: { host } }, res => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on("error", reject).end();
+  });
+}
+
+async function setupServer(host) {
   execute.mockReset();
-  server = await startWebServer({ port: 0, execute });
+  server = await startWebServer({ host, port: 0, execute });
   const { csrfToken } = await (await api("/capabilities")).json();
   headers = { origin: server.url, "x-csrf-token": csrfToken, "content-type": "application/json" };
   input = { problem: "CSV の合計", expectedOutput: "123", exampleId: "sum-third-column" };
+}
+
+afterEach(async () => {
+  await server?.close();
+  server = undefined;
 });
-afterEach(async () => server.close());
+
+describe("Web listen address", () => {
+  it("identifies loopback addresses for the startup warning", () => {
+    for (const ip of ["127.0.0.2", "::1", "::ffff:127.0.0.1"]) expect(isLoopback(ip)).toBe(true);
+    for (const ip of ["100.75.235.126", "fd00::1", "::ffff:192.168.1.1"]) expect(isLoopback(ip)).toBe(false);
+  });
+
+  it("rejects an empty host even when the CLI is bypassed", async () => {
+    await expect(startWebServer({ host: "", port: 0 })).rejects.toThrow("Invalid --host");
+  });
+
+  it("checks the configured host, bound port and CSRF token together", async () => {
+    await setupServer("localhost");
+    const { hostname, port } = new URL(server.url);
+    expect(hostname).toBe("localhost");
+    expect(server.loopback).toBe(true);
+    expect((await api("/examples", { headers: { origin: server.url } })).status).toBe(200);
+    for (const host of [`127.0.0.1:${port}`, "localhost:1", "localhost"]) {
+      expect(await capabilitiesStatusWithHost(host)).toBe(403);
+      headers.origin = `http://${host}`;
+      expect((await submit()).status).toBe(403);
+    }
+    headers.origin = server.url;
+    expect((await api("/jobs", { method: "POST", headers: { origin: server.url } })).status).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
+    expect((await submit()).status).toBe(202);
+  });
+
+  const hasIPv6 = Object.values(networkInterfaces()).flat().some(info => info.address === "::1");
+  it.runIf(hasIPv6)("uses a canonical bracketed IPv6 origin", async () => {
+    await setupServer("0:0:0:0:0:0:0:1");
+    expect(new URL(server.url).hostname).toBe("[::1]");
+    expect(server.loopback).toBe(true);
+    expect((await submit()).status).toBe(202);
+  });
+});
 
 describe("local Web API", () => {
-  it("serves loopback-only capabilities and built-in examples", async () => {
+  beforeEach(() => setupServer());
+
+  it("serves capabilities and built-in examples on loopback by default", async () => {
     expect(new URL(server.url).hostname).toBe("127.0.0.1");
+    expect(server.loopback).toBe(true);
     const response = await api("/capabilities");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
@@ -57,13 +111,7 @@ describe("local Web API", () => {
   });
 
   it("rejects unexpected Host and Origin, missing CSRF tokens and non-JSON bodies", async () => {
-    const badHost = await new Promise((resolve, reject) => {
-      request(server.url + base + "/capabilities", { headers: { host: "example.org" } }, res => {
-        res.resume();
-        resolve(res.statusCode);
-      }).on("error", reject).end();
-    });
-    expect(badHost).toBe(403);
+    expect(await capabilitiesStatusWithHost("example.org")).toBe(403);
     expect((await api("/examples", { headers: { origin: "null" } })).status).toBe(403);
     for (const partial of [
       { origin: server.url }, { "x-csrf-token": headers["x-csrf-token"] },

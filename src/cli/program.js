@@ -22,6 +22,7 @@ import {
   KNOWLEDGE_MODEL_ENV
 } from "../knowledge/modelConfig.js";
 import { SUPPORTED_MAN_PROFILES } from "../knowledge/manProfile.js";
+import { DEFAULT_WEB_HOST, parseWebHost } from "../web/host.js";
 
 const supportedModes = new Set(["single", "parallel"]);
 const supportedSelectors = new Set(["first-pass-wins", "best-score-wins"]);
@@ -265,7 +266,8 @@ export function createCliProgram() {
 
   program
     .command("web")
-    .description("start the local Web UI on 127.0.0.1")
+    .description("start the local Web UI")
+    .option("--host <address>", "listen on a specific IP address or localhost", parseWebHost, DEFAULT_WEB_HOST)
     .option("--port <port>", "HTTP port", value =>
       parseIntegerInRange(value, 1, 65535, "Invalid --port value. Use an integer from 1 to 65535."), 3000)
     .action(runWebCommand);
