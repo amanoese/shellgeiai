@@ -9,6 +9,7 @@ const commands = vi.hoisted(() => ({
   runKnowledgeManCommand: vi.fn(),
   runKnowledgePrepareCommand: vi.fn(),
   runKnowledgeSearchCommand: vi.fn(),
+  runWebCommand: vi.fn(),
   runSolveCommand: vi.fn()
 }));
 
@@ -29,6 +30,9 @@ vi.mock("../src/cli/commands/knowledge.js", () => ({
   runKnowledgeManCommand: commands.runKnowledgeManCommand,
   runKnowledgePrepareCommand: commands.runKnowledgePrepareCommand,
   runKnowledgeSearchCommand: commands.runKnowledgeSearchCommand
+}));
+vi.mock("../src/cli/commands/web.js", () => ({
+  runWebCommand: commands.runWebCommand
 }));
 vi.mock("../src/cli/commands/solve.js", () => ({
   runSolveCommand: commands.runSolveCommand
@@ -62,6 +66,12 @@ describe("runCli", () => {
       command.mockResolvedValue(undefined);
     }
     process.exitCode = undefined;
+  });
+
+  it("dispatches web with a default or explicit port", async () => {
+    await runCli(["web"]);
+    await runCli(["web", "--port", "3100"]);
+    expect(commands.runWebCommand.mock.calls.map(([options]) => options.port)).toEqual([3000, 3100]);
   });
 
   it("dispatches solve with Commander defaults", async () => {

@@ -10,6 +10,7 @@ import {
   runKnowledgePrepareCommand,
   runKnowledgeSearchCommand
 } from "./commands/knowledge.js";
+import { runWebCommand } from "./commands/web.js";
 import { runSolveCommand } from "./commands/solve.js";
 import { DEFAULT_KNOWLEDGE_DATASET } from "../knowledge/commands.js";
 import {
@@ -35,7 +36,7 @@ function parsePositiveInteger(value, message) {
   return parsed;
 }
 
-function parseLlmInteger(value, min, max, message) {
+function parseIntegerInRange(value, min, max, message) {
   const parsed = /^\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
     throw new InvalidArgumentError(message);
@@ -156,12 +157,12 @@ export function createCliProgram() {
     .option(
       "--llm-timeout <ms>",
       "LLM request timeout (env: SHELLGEIAI_LLM_TIMEOUT_MS; default: 30000)",
-      (value) => parseLlmInteger(value, 1, Number.MAX_SAFE_INTEGER, "Invalid --llm-timeout value. Use positive safe integer.")
+      (value) => parseIntegerInRange(value, 1, Number.MAX_SAFE_INTEGER, "Invalid --llm-timeout value. Use positive safe integer.")
     )
     .option(
       "--llm-max-retries <n>",
       "LLM request retries (env: SHELLGEIAI_LLM_MAX_RETRIES; default: 2)",
-      (value) => parseLlmInteger(value, 0, 5, "Invalid --llm-max-retries value. Use integer 0 to 5.")
+      (value) => parseIntegerInRange(value, 0, 5, "Invalid --llm-max-retries value. Use integer 0 to 5.")
     )
     .option("--runner <runner>", "command runner", "docker")
     .option(
@@ -261,6 +262,13 @@ export function createCliProgram() {
         dockerDevicesReadonly: [...dockerDevicesReadonly]
       });
     });
+
+  program
+    .command("web")
+    .description("start the local Web UI on 127.0.0.1")
+    .option("--port <port>", "HTTP port", value =>
+      parseIntegerInRange(value, 1, 65535, "Invalid --port value. Use an integer from 1 to 65535."), 3000)
+    .action(runWebCommand);
 
   const knowledge = program
     .command("knowledge")
