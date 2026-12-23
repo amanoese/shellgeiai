@@ -19,8 +19,14 @@ export async function runSolveOrchestrator(session) {
     workerCount: session.plan.workerTasks.length
   });
 
+  const loops = Array.from({ length: concurrency }, () => runWorkerLoop(session, queue, control, workers, results));
   try {
-    await Promise.all(Array.from({ length: concurrency }, () => runWorkerLoop(session, queue, control, workers, results)));
+    await Promise.all(loops);
+  } catch (error) {
+    // Keep the workspace alive until sibling runners have finished cancellation and cleanup.
+    control.requestStop({ reason: "Worker execution interrupted.", force: true });
+    await Promise.allSettled(loops);
+    throw error;
   } finally {
     control.dispose();
   }

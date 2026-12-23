@@ -70,7 +70,7 @@ export async function runWorkerAttempt({ session, task, control, workerState, it
   const context = {
     problem: session.problem.problemText,
     attempts,
-    workdir: session.workdir,
+    workdir: session.promptWorkdir ?? session.workdir,
     workerId: task.workerId,
     strategy: task.strategy,
     workerTask: task,

@@ -33,7 +33,7 @@ export async function createSolveSession(options) {
   reportSessionPhase(progressSession, "initializing", "Preparing session.");
   reportSessionPhase(progressSession, "problem-parsing", "Parsing problem input.");
 
-  const problem = parseProblemInput(options.problemInput);
+  const problem = options.problem ?? parseProblemInput(options.problemInput);
   const workdir = await resolveRequestedWorkdir(options.requestedWorkdir);
   const requestedDockerDevices = options.dockerDevicesReadonly ?? [];
   if (requestedDockerDevices.length > 0 && options.runner?.name !== "docker") {
@@ -43,8 +43,8 @@ export async function createSolveSession(options) {
   }
   const dockerDevicesReadonly =
     await normalizeReadonlyDockerDevices(requestedDockerDevices);
-  const logsDir = path.join(process.cwd(), "logs");
-  await ensureDirectory(logsDir);
+  const logsDir = options.logStore ? null : path.join(process.cwd(), "logs");
+  if (logsDir) await ensureDirectory(logsDir);
   const commandPolicy = options.commandPolicy ?? (await loadCommandPolicy(options.commandPolicyPath));
   const sandboxPolicy = options.sandboxPolicy ?? (await loadSandboxPolicy(options.sandboxPolicyPath));
   const parallelism = Math.max(2, options.parallelism ?? 4);
@@ -56,7 +56,9 @@ export async function createSolveSession(options) {
     startedAtMs,
     problem,
     workdir,
+    promptWorkdir: options.promptWorkdir,
     logsDir,
+    logStore: options.logStore,
     engine: options.engine,
     runner: options.runner,
     judge: options.judge,

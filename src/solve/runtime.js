@@ -23,6 +23,7 @@ function createEngine(name, options) {
 }
 
 function createRunner(name) {
+  if (typeof name?.run === "function") return name;
   switch (name ?? DEFAULT_RUNNER) {
     case "local":
       return new LocalRunner();

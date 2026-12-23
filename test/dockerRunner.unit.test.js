@@ -38,6 +38,35 @@ describe("DockerRunner", () => {
     expect(execFile).toBeTypeOf("function");
   });
 
+  it.each(["stdout", "stderr"])("stops restricted runs at the %s byte limit", async (stream) => {
+    const { DockerRunner } = await import("../src/execution/runner/dockerRunner.js");
+    const child = createFakeChild();
+    const cleanup = createFakeChild();
+    spawnMock.mockReturnValueOnce(child).mockReturnValueOnce(cleanup);
+    const run = new DockerRunner({ restricted: true }).run("printf ok", {
+      cwd: "/tmp/input",
+      writableWorkdir: true,
+      dockerDevicesReadonly: ["/dev/device"],
+      limits: { stdoutMaxBytes: 4, stderrMaxBytes: 4, networkAccess: "on" },
+      sandboxPolicy: { networkAccess: "on" }
+    });
+    await Promise.resolve();
+    const args = spawnMock.mock.calls[0][1];
+    expect(args).toEqual(expect.arrayContaining([
+      "--read-only", "--user", "65534:65534", "--security-opt", "no-new-privileges",
+      "--cap-drop", "ALL", "--network", "none", "/tmp/input:/workspace:ro"
+    ]));
+    expect(args).not.toContain("--device");
+    child[stream].emit("data", Buffer.from([0xe3]));
+    child[stream].emit("data", Buffer.from([0x81, 0x82, 0xe3, 0x81, 0x82]));
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+    child.emit("close", 0);
+    cleanup.emit("close", 0);
+    await expect(run).resolves.toMatchObject({
+      [stream]: "あ", exitCode: null, failure: { type: "output-limit" }, cleanup: { attempted: true }
+    });
+  });
+
   it("times out only after the child closes", async () => {
     const { DockerRunner } = await import("../src/execution/runner/dockerRunner.js");
     const child = createFakeChild();
@@ -48,8 +77,9 @@ describe("DockerRunner", () => {
 
     const runPromise = new DockerRunner({ image: "shellgeiai:test" }).run("sleep 10", {
       cwd: process.cwd(),
-      timeoutMs: 10,
+      timeoutMs: 60_000,
       limits: {
+        wallClockMs: 10,
         stdoutMaxBytes: 1024,
         stderrMaxBytes: 1024
       },

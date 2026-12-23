@@ -50,7 +50,8 @@ async function finalizeSolve(session, execution) {
   };
 
   reportSessionPhase(session, "logging", "Writing session log.");
-  const { logPath } = await writeSolveSessionLog({
+  const logStore = session.logStore ?? { write: writeSolveSessionLog };
+  const { logPath } = await logStore.write({
     logsDir: session.logsDir,
     session,
     summary: {

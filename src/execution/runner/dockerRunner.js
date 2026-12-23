@@ -1,4 +1,6 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
+import { promisify } from "node:util";
 import crypto from "node:crypto";
 import { commandExists } from "../../shared/exec.js";
 
@@ -59,26 +61,34 @@ function bytesToDockerMemory(memoryMaxBytes) {
   return `${Math.ceil(memoryMaxBytes / (1024 * 1024))}m`;
 }
 
-function truncateOutput(current, chunk, maxBytes) {
-  const next = current + chunk.toString();
-  if (!maxBytes) {
-    return next;
-  }
+function collectOutput(stream, maxBytes, onOverflow) {
+  const decoder = new StringDecoder("utf8");
+  let remaining = maxBytes || Infinity;
+  let text = "";
+  let exceeded = false;
+  stream.on("data", (chunk) => {
+    if (exceeded) return;
+    text += decoder.write(chunk.subarray(0, remaining));
+    remaining -= chunk.length;
+    if (remaining < 0) {
+      exceeded = true;
+      onOverflow();
+    }
+  });
+  // Discard any partial UTF-8 character at the byte limit.
+  return () => exceeded ? text : text + decoder.end();
+}
 
-  if (Buffer.byteLength(next) <= maxBytes) {
-    return next;
-  }
-
-  return next.slice(0, maxBytes);
+function dockerEnv() {
+  return { PATH: process.env.PATH ?? "", LANG: process.env.LANG ?? "C.UTF-8" };
 }
 
 async function forceCleanupContainer(containerName) {
   return await new Promise((resolve) => {
     const child = spawn("docker", ["rm", "-f", containerName], {
-      env: {
-        PATH: process.env.PATH ?? "",
-        LANG: process.env.LANG ?? "C.UTF-8"
-      },
+      env: dockerEnv(),
+      timeout: 5_000,
+      killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "pipe"]
     });
 
@@ -111,7 +121,7 @@ export function buildDockerRunArgs(command, options, config = {}) {
   const sandboxPolicy = options.sandboxPolicy ?? {};
   const image = config.image ?? DEFAULT_IMAGE;
   const containerName = config.containerName ?? createContainerName();
-  const mountMode = options.writableWorkdir ? "rw" : "ro";
+  const mountMode = !config.restricted && options.writableWorkdir ? "rw" : "ro";
   const args = [
     "run",
     "--rm",
@@ -123,7 +133,15 @@ export function buildDockerRunArgs(command, options, config = {}) {
     `${options.cwd}:${CONTAINER_WORKDIR}:${mountMode}`
   ];
 
-  if (sandboxPolicy.networkAccess !== "on" || limits.networkAccess !== "on") {
+  if (config.restricted) {
+    args.push(
+      "--pull", "never", "--read-only", "--user", "65534:65534",
+      "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+      "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m", "--log-driver", "none"
+    );
+  }
+
+  if (config.restricted || sandboxPolicy.networkAccess !== "on" || limits.networkAccess !== "on") {
     args.push("--network", "none");
   }
 
@@ -140,7 +158,7 @@ export function buildDockerRunArgs(command, options, config = {}) {
     args.push("--pids-limit", String(limits.processMaxCount));
   }
 
-  for (const devicePath of options.dockerDevicesReadonly ?? []) {
+  for (const devicePath of config.restricted ? [] : options.dockerDevicesReadonly ?? []) {
     args.push("--device", `${devicePath}:${devicePath}:r`);
   }
 
@@ -154,6 +172,13 @@ export class DockerRunner {
 
   constructor(config = {}) {
     this.image = config.image ?? DEFAULT_IMAGE;
+    this.restricted = config.restricted ?? false;
+  }
+
+  async checkReady(signal) {
+    await promisify(execFile)("docker", ["image", "inspect", "--format", "{{.Id}}", this.image], {
+      env: dockerEnv(), timeout: 5_000, signal
+    });
   }
 
   async run(command, options) {
@@ -163,8 +188,8 @@ export class DockerRunner {
       );
     }
 
-    const args = buildDockerRunArgs(command, options, { image: this.image });
-    const timeoutMs = options.timeoutMs ?? options.limits?.wallClockMs ?? 5_000;
+    const args = buildDockerRunArgs(command, options, this);
+    const timeoutMs = Math.min(options.timeoutMs ?? Infinity, options.limits?.wallClockMs ?? 5_000);
     const stdoutMaxBytes = options.limits?.stdoutMaxBytes;
     const stderrMaxBytes = options.limits?.stderrMaxBytes;
     const containerNameIndex = args.indexOf("--name");
@@ -174,15 +199,11 @@ export class DockerRunner {
     return await new Promise((resolve, reject) => {
       const startedAt = Date.now();
       const child = spawn("docker", args, {
-        env: {
-          PATH: process.env.PATH ?? "",
-          LANG: process.env.LANG ?? "C.UTF-8"
-        },
+        env: dockerEnv(),
         stdio: ["ignore", "pipe", "pipe"]
       });
 
-      let stdout = "";
-      let stderr = "";
+      let outputExceeded = false;
       let timedOut = false;
       let aborted = false;
       let settled = false;
@@ -222,19 +243,20 @@ export class DockerRunner {
         options.signal.addEventListener("abort", handleAbort, { once: true });
       }
 
-      child.stdout.on("data", (chunk) => {
-        stdout = truncateOutput(stdout, chunk, stdoutMaxBytes);
-      });
-
-      child.stderr.on("data", (chunk) => {
-        stderr = truncateOutput(stderr, chunk, stderrMaxBytes);
-      });
+      const stopOnOverflow = () => {
+        if (!this.restricted || cleanupRequested) return;
+        cleanupRequested = outputExceeded = true;
+        child.kill("SIGKILL");
+      };
+      const stdout = collectOutput(child.stdout, stdoutMaxBytes, stopOnOverflow);
+      const stderr = collectOutput(child.stderr, stderrMaxBytes, stopOnOverflow);
 
       child.on("error", (error) => {
         settle(() => reject(error));
       });
 
       child.on("close", async (exitCode) => {
+        cleanupListeners();
         let cleanup = null;
 
         if (cleanupRequested) {
@@ -242,9 +264,9 @@ export class DockerRunner {
         }
 
         const result = {
-          stdout,
-          stderr,
-          exitCode,
+          stdout: stdout(),
+          stderr: stderr(),
+          exitCode: outputExceeded ? null : exitCode,
           timedOut,
           aborted,
           durationMs: Date.now() - startedAt,
@@ -254,13 +276,9 @@ export class DockerRunner {
           containerName
         };
 
-        result.failure = classifyDockerFailure({
-          stderr,
-          exitCode,
-          timedOut,
-          aborted,
-          cleanup
-        });
+        result.failure = classifyDockerFailure(result) ?? (outputExceeded
+          ? { type: "output-limit", message: "Command output exceeded the byte limit." }
+          : null);
 
         settle(() => resolve(result));
       });
