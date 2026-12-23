@@ -1,9 +1,11 @@
+import { awaitWithSignal } from "../../shared/abort.js";
+
 const MAX_TIMEOUT_MS = 2147483647;
 
 /** Keep provider responses, request data, headers, and SDK causes out of logs. */
-export function safeLlmError(error) {
+export function safeLlmError(error, isCancelled = false) {
   const errorType = error?.constructor?.name;
-  if (error?.name === "AbortError" || error?.name === "APIUserAbortError" || errorType === "APIUserAbortError") {
+  if (isCancelled || error?.name === "AbortError" || error?.name === "APIUserAbortError" || errorType === "APIUserAbortError") {
     const cancelled = new Error("The LLM API request was cancelled.");
     cancelled.name = "AbortError";
     return cancelled;
@@ -28,9 +30,10 @@ export function safeLlmError(error) {
 /** One SDK call: transport retries belong exclusively to the SDK. */
 export async function requestLlmResponse(client, request, { signal } = {}) {
   try {
-    return await client.responses.create(request, { signal });
+    // The SDK can be waiting on a retry delay when this worker is stopped.
+    return await awaitWithSignal(() => client.responses.create(request, { signal }), signal);
   } catch (error) {
-    throw safeLlmError(error);
+    throw safeLlmError(error, signal?.aborted && error === signal.reason);
   }
 }
 

@@ -8,7 +8,7 @@ import {
   usesWorkerKnowledge
 } from "../../knowledge/mode.js";
 import { createKnowledgeRuntime } from "../../knowledge/knowledgeRuntime.js";
-import { awaitWithSignal } from "../../knowledge/retriever.js";
+import { awaitWithSignal } from "../../shared/abort.js";
 import { DEFAULT_KNOWLEDGE_DATASET, resolveKnowledgeDbPath } from "../../knowledge/knowledgePaths.js";
 import { createSearchKnowledgeTool } from "../../knowledge/searchKnowledgeTool.js";
 import { createDefaultRunnerLimits } from "../../execution/runner/limits.js";

@@ -85,7 +85,7 @@ shellgeiai solve "123を表示せよ" \
 - `SHELLGEIAI_LLM_TIMEOUT_MS`: SDK request の timeout。既定 30000 ms、正の整数（SDK timer の上限は 2147483647 ms）
 - `SHELLGEIAI_LLM_MAX_RETRIES`: SDK の HTTP retry 回数。既定 2、0～5 の整数
 
-`--llm-max-retries` は初回に追加する retry の回数です。通常の command 生成で非 JSON 応答を受けた場合の再生成にも同じ回数を使いますが、HTTP retry は SDK だけが担当し、Engine 側で HTTP の再試行を重ねません。Worker の実行失敗に対する自己修正 attempt は別の制限です。
+`--llm-max-retries` は初回に追加する retry の回数です。通常の command 生成で非 JSON 応答を受けた場合の再生成にも同じ回数を使いますが、HTTP retry は SDK だけが担当し、Engine 側で HTTP の再試行を重ねません。API Worker が中断されると、SDK が再試行を待っている間でも応答待ちを終了します。Worker の実行失敗に対する自己修正 attempt は別の制限です。
 
 互換 API は Responses API、Planner の Structured Outputs、Worker の Function Calling をサポートする必要があります。Chat Completions への fallback はありません。base URL は HTTPS、または loopback の HTTP のみ利用でき、URL 内の userinfo / query / fragment は拒否します。redirect に認証情報を転送しません。
 

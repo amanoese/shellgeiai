@@ -119,6 +119,20 @@ describe("shared LLM client", () => {
     expect(create).toHaveBeenCalledWith(request, { signal });
   });
 
+  it("stops waiting when the SDK is still pending after cancellation", async () => {
+    const { requestLlmResponse } = await import("../src/providers/llm/client.js");
+    const pending = Promise.withResolvers();
+    const controller = new AbortController();
+    const client = { responses: { create: () => pending.promise } };
+    const result = requestLlmResponse(client, request, { signal: controller.signal });
+    controller.abort(new Error("private cancellation details"));
+    try {
+      await expect(result).rejects.toMatchObject({ name: "AbortError", message: "The LLM API request was cancelled." });
+    } finally {
+      pending.resolve({ status: "completed" });
+    }
+  });
+
   it("rejects attempts to change the configured destination without making a fetch", async () => {
     const { createLlmClient, requestLlmResponse } = await import("../src/providers/llm/client.js");
     const fetchImpl = vi.fn(async () => success());
