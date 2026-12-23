@@ -9,7 +9,8 @@ ShellGeiAI は、シェル芸の問題文を入力として受け取り、AI に
 - `api` / `mock` の Worker engine を切り替えられます（`openai` は `api` の互換 alias）
 - 既定では Docker runner で安全性を優先して実行します
 - 危険コマンドやネットワーク系コマンドを実行前にブロックします
-- 実行ログを `logs/` に残し、あとから `logs show` で確認できます
+- `shellgeiai web` でローカルのブラウザから例題を解き、Worker ごとの候補とスコアを確認できます
+- `shellgeiai solve` の実行ログは `logs/` に残り、あとから `logs show` で確認できます
 - planner / judge / selector を分離した構成で、今後の並列化や強化を進めやすくしています
 
 ## インストール
@@ -90,6 +91,23 @@ shellgeiai solve "123を表示せよ" \
 互換 API は Responses API、Planner の Structured Outputs、Worker の Function Calling をサポートする必要があります。Chat Completions への fallback はありません。base URL は HTTPS、または loopback の HTTP のみ利用でき、URL 内の userinfo / query / fragment は拒否します。redirect に認証情報を転送しません。
 
 旧 `OPENAI_BASE_URL` は `--llm-base-url` / `LLM_BASE_URL` が未指定のときだけ読み込み、非推奨警告を出します。`OPENAI_MODEL`、`OPENAI_PLANNER_MODEL`、`OPENAI_TIMEOUT_MS`、`OPENAI_MAX_RETRIES` は OpenAI 直接接続時だけ互換設定として読み込みます。既存の `OPENAI_API_KEY` だけで OpenAI を使っていた場合も、今後は `LLM_BASE_URL=https://api.openai.com/v1` を追加してください。
+
+## ローカル Web 版
+
+Docker を起動し、上記の環境変数で LLM を設定してください。既定の接続先では `OPENROUTER_API_KEY` を使います。実行イメージを初回に取得してから起動します。
+
+```bash
+docker pull theoldmoon0602/shellgeibot
+shellgeiai web
+```
+
+リポジトリからは `npm run web` で起動できます。[http://127.0.0.1:3000](http://127.0.0.1:3000) を開き、CSV 例題のまま「解く」を押すと、`sample.csv` の3列目を合計した結果を `123` と照合します。「自由入力」ではファイルなしで問題を解けます。ポート変更は `shellgeiai web --port 3100` または `npm run web -- --port 3100`、終了は Ctrl+C です。
+
+- **判定**　Judge は終了コード、標準出力、標準エラーを確認し、期待出力を指定した場合は前後の空白を除いて照合します。空欄での合格は「実行チェック通過・正解未検証」です。シェル芸スコアは合格したコマンドの短さや技巧を評価します。
+- **通信と料金**　問題文と期待出力は設定先の LLM に送信されます。秘密情報を入力しないでください。API キーはサーバー側の環境変数で管理します。Planner と Worker が API を使い、再試行や中断前に送ったリクエストにも料金が発生する場合があります。
+- **入力と実行**　問題文は UTF-8 で 8 KiB、期待出力は 16 KiB まで。API Engine と DockerRunner に限定し、2 Worker × 各1試行、Knowledge は OFF です。ジョブは同時に1件、全体で60秒、コマンドは各5秒までです。中断するには「中断」を押してください。タブを閉じても実行は続きます。
+- **隔離**　ジョブごとに空の一時領域を作り、選択した例題の入力だけを読み取り専用で共有します。コンテナは非 root、ネットワーク無効、ルートファイルシステムは読み取り専用です。各実行は CPU 1個相当、メモリ 256 MiB、PID 64 個までで、標準出力・標準エラーがそれぞれ 64 KiB を超えると停止します。Web からのファイルアップロード、ホストのパスやデバイス、イメージ、モデル、接続先、ポリシーの指定はできません。
+- **利用範囲**　待ち受けは `127.0.0.1` のみで、Host・Origin 検証と CSRF 対策があります。ユーザー認証はありません。信頼できる個人環境で使い、ポート転送や外部公開は避けてください。結果と簡易ログはメモリ上で最大15分、最新32件まで保持し、サーバー終了時に消えます。Web のセッションは `logs/` に保存しません。
 
 ## 使い方
 
