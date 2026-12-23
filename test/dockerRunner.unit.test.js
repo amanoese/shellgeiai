@@ -61,6 +61,7 @@ describe("DockerRunner", () => {
     child[stream].emit("data", Buffer.from([0x81, 0x82, 0xe3, 0x81, 0x82]));
     expect(child.kill).toHaveBeenCalledWith("SIGKILL");
     child.emit("close", 0);
+    cleanup.stdout.emit("data", Buffer.from("removed\n"));
     cleanup.emit("close", 0);
     await expect(run).resolves.toMatchObject({
       [stream]: "あ", exitCode: null, failure: { type: "output-limit" }, cleanup: { attempted: true }
@@ -92,6 +93,7 @@ describe("DockerRunner", () => {
     expect(child.kill).toHaveBeenCalledWith("SIGKILL");
 
     child.emit("close", 137);
+    cleanupChild.stdout.emit("data", Buffer.from("removed\n"));
     cleanupChild.emit("close", 0);
     const result = await runPromise;
 
@@ -140,6 +142,7 @@ describe("DockerRunner", () => {
     expect(child.kill).toHaveBeenCalledWith("SIGKILL");
 
     child.emit("close", 137);
+    cleanupChild.stdout.emit("data", Buffer.from("removed\n"));
     cleanupChild.emit("close", 0);
     const result = await runPromise;
 
@@ -151,6 +154,27 @@ describe("DockerRunner", () => {
       exitCode: 0,
       stderr: ""
     });
+  });
+
+  it("retries silent cleanup when cancellation races container creation", async () => {
+    const { DockerRunner } = await import("../src/execution/runner/dockerRunner.js");
+    const child = createFakeChild();
+    const missing = createFakeChild();
+    const retry = createFakeChild();
+    spawnMock.mockReturnValueOnce(child).mockReturnValueOnce(missing).mockReturnValueOnce(retry);
+    const controller = new AbortController();
+    const run = new DockerRunner({ restricted: true }).run("sleep 5", {
+      cwd: "/tmp/input", signal: controller.signal
+    });
+    await Promise.resolve();
+    controller.abort();
+    child.emit("close", null);
+    missing.emit("close", 0);
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledTimes(3), { timeout: 2000 });
+    expect(spawnMock.mock.calls[2][1]).toEqual(spawnMock.mock.calls[1][1]);
+    retry.stdout.emit("data", Buffer.from("removed\n"));
+    retry.emit("close", 0);
+    await expect(run).resolves.toMatchObject({ aborted: true, cleanup: { exitCode: 0 } });
   });
 
   it("classifies docker cli failures from stderr", async () => {

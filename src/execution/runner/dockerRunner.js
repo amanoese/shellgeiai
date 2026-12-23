@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import crypto from "node:crypto";
 import { commandExists } from "../../shared/exec.js";
@@ -83,8 +84,9 @@ function dockerEnv() {
   return { PATH: process.env.PATH ?? "", LANG: process.env.LANG ?? "C.UTF-8" };
 }
 
-async function forceCleanupContainer(containerName) {
-  return await new Promise((resolve) => {
+async function forceCleanupContainer(containerName, retryMissing = true) {
+  let removed = false;
+  const result = await new Promise((resolve) => {
     const child = spawn("docker", ["rm", "-f", containerName], {
       env: dockerEnv(),
       timeout: 5_000,
@@ -93,6 +95,7 @@ async function forceCleanupContainer(containerName) {
     });
 
     let stderr = "";
+    child.stdout.on("data", () => { removed = true; });
 
     child.stderr.on("data", (chunk) => {
       stderr += chunk.toString();
@@ -114,6 +117,14 @@ async function forceCleanupContainer(containerName) {
       });
     });
   });
+
+  // An early abort can race daemon-side creation. docker rm -f succeeds silently
+  // for a missing name, but prints the name if it actually removed a container.
+  if (retryMissing && !removed && result.exitCode === 0) {
+    await delay(500);
+    return forceCleanupContainer(containerName, false);
+  }
+  return result;
 }
 
 export function buildDockerRunArgs(command, options, config = {}) {

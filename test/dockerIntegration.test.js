@@ -151,6 +151,7 @@ describeDocker("Docker integration", () => {
     expect(result.timedOut).toBe(true);
     expect(result.aborted).toBe(false);
     expect(result.exitCode).not.toBe(0);
+    expect(spawnSync("docker", ["container", "inspect", result.containerName]).status).toBe(1);
     expect(result.cleanup).toEqual({
       attempted: true,
       exitCode: 0,
@@ -184,6 +185,7 @@ describeDocker("Docker integration", () => {
     expect(result.aborted).toBe(true);
     expect(result.timedOut).toBe(false);
     expect(result.exitCode).not.toBe(0);
+    expect(spawnSync("docker", ["container", "inspect", result.containerName]).status).toBe(1);
     expect(result.cleanup).toEqual({
       attempted: true,
       exitCode: 0,
