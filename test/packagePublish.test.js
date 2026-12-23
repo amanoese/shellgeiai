@@ -207,6 +207,10 @@ describe("npm publish metadata", () => {
       for (const modulePath of packedModulePaths) {
         expect(packedPaths).toContain(modulePath);
       }
+      expect(packedPaths).toEqual(expect.arrayContaining([
+        "src/cli/commands/web.js", "src/web/server.js", "examples/inputs/sample.csv",
+        "src/web/public/index.html", "src/web/public/app.js", "src/web/public/style.css", "src/web/public/icon.svg"
+      ]));
       expect(packedPaths).not.toContain("data/knowledge/man.jsonl");
       expect(packedPaths.some((file) => file.startsWith("data/corpus/"))).toBe(false);
       expect(packedPaths).not.toContain("data/knowledge/man.vectors.jsonl");

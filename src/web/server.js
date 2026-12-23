@@ -11,6 +11,7 @@ const host = "127.0.0.1";
 const maxBodyBytes = 64 * 1024;
 const assets = new Map([
   ["/", ["index.html", "text/html"]],
+  ["/icon.svg", ["icon.svg", "image/svg+xml"]],
   ["/style.css", ["style.css", "text/css"]],
   ["/app.js", ["app.js", "text/javascript"]]
 ]);
@@ -62,8 +63,9 @@ function streamEvents(req, res, jobs, job) {
     if (event.status !== "queued" && event.status !== "running") res.end();
   }, after);
   res.on("close", unsubscribe);
-  if (!["queued", "running"].includes(job.status)) res.end();
-  else res.flushHeaders();
+  if (res.writableEnded) return;
+  if (["queued", "running"].includes(job.status)) res.flushHeaders();
+  else res.end();
 }
 
 async function route(req, res, jobs, csrfToken) {

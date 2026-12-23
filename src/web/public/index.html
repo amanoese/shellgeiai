@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ShellGeiAI | シェル芸プレイグラウンド</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <h1><span class="brand">&gt;_</span>ShellGeiAI</h1>
+      <div class="environment">
+        <span id="connection">接続中</span>
+        <span>Docker</span>
+        <span id="settings"></span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="workspace">
+      <form id="editor" class="panel">
+        <div class="row">
+          <h2>問題設定</h2>
+          <label class="examples">例題
+            <select id="example" disabled><option value="">自由入力</option></select>
+          </label>
+        </div>
+        <label for="problem">問題文</label>
+        <textarea id="problem" rows="4" required placeholder="シェル芸で解きたい問題を入力してください" disabled></textarea>
+        <details id="file" hidden>
+          <summary>
+            <svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h5"/></svg>
+            <span id="filename"></span><small>ファイル内容</small>
+          </summary>
+          <pre id="preview"></pre>
+        </details>
+        <label for="expected">期待出力 <small>任意</small></label>
+        <textarea id="expected" rows="2" spellcheck="false" placeholder="空欄の場合は実行のみチェック" disabled></textarea>
+        <div class="actions">
+          <button id="solve" disabled>
+            <svg viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></svg>解く
+          </button>
+          <button id="cancel" type="button" disabled>
+            <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>中断
+          </button>
+        </div>
+        <p class="note">問題文と期待出力は LLM に送信され、料金が発生する場合があります。</p>
+      </form>
+
+      <section class="panel console">
+        <div class="row">
+          <h2>実行結果</h2>
+          <span id="elapsed"></span>
+          <span id="status" role="status">待機中</span>
+        </div>
+        <div id="idle">
+          <svg class="mascot" aria-hidden="true" viewBox="0 0 66 46" shape-rendering="crispEdges">
+            <path fill="#99b5a9" d="M5 37h56v1H5zM14 38h38v1H14z" opacity=".3"/>
+            <path fill="#c5f788" d="M19 10h4v2h3v2h14v-2h3v-2h4v8h3v14h-3v3H19v-3h-3V18h3z"/>
+            <path fill="#7fb390" d="M16 28h34v4h-3v3H19v-3h-3z"/>
+            <path fill="#152723" d="M20 18h26v12H20zM21 12h2v2h-2zm22 0h2v2h-2z"/>
+            <path fill="#c5f788" d="M25 20h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v1h-2zM34 26h7v2h-7zM21 33h6v4h-6zm18 0h6v4h-6zM8 15h2v6H8zm-2 2h6v2H6zm48-9h2v6h-2zm-2 2h6v2h-6z"/>
+            <path fill="#80bd9e" d="M13 7h2v2h-2zm45 16h2v2h-2zM6 28h2v2H6zM37 6h2v2h-2z"/>
+          </svg>
+          <h3 id="message">「解く」で探索を開始</h3>
+          <p id="hint">2つの Worker がコマンドを生成し、
+Docker 内で実行結果を検証します。</p>
+        </div>
+        <div id="result" hidden>
+          <h3 id="verdict"></h3>
+          <div class="scores">
+            <div>シェル芸スコア<strong id="score"></strong></div>
+            <div>Judge<strong id="judge"></strong><span> / 100</span></div>
+          </div>
+          <div class="row">
+            <h4>コマンド</h4>
+            <button type="button" id="copy">
+              <svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H3V3h12v2"/></svg>
+              <span id="copyText" aria-live="polite">コピー</span>
+            </button>
+          </div>
+          <pre id="command"></pre>
+          <h4>実行出力</h4>
+          <pre id="output"></pre>
+          <h4>解説</h4>
+          <p id="explanation"></p>
+        </div>
+      </section>
+    </div>
+    <section class="panel workers">
+      <h2>Worker 候補</h2>
+      <div id="workers"></div>
+      <details id="history">
+        <summary>
+          <svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></svg>
+          実行ログ <span id="count">0</span>
+        </summary>
+        <ol id="log"></ol>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

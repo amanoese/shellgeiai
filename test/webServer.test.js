@@ -42,6 +42,20 @@ describe("local Web API", () => {
     expect((await fetch(server.url + "/package.json")).status).toBe(404);
   });
 
+  it("serves only registered assets with a restrictive content policy", async () => {
+    for (const [path, type] of [
+      ["/", "text/html"], ["/style.css", "text/css"], ["/app.js", "text/javascript"], ["/icon.svg", "image/svg+xml"]
+    ]) {
+      const response = await fetch(server.url + path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain(type);
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(await response.text()).not.toMatch(/innerHTML|insertAdjacentHTML/);
+    }
+    expect((await fetch(server.url + "/src/web/server.js")).status).toBe(404);
+  });
+
   it("rejects unexpected Host and Origin, missing CSRF tokens and non-JSON bodies", async () => {
     const badHost = await new Promise((resolve, reject) => {
       request(server.url + base + "/capabilities", { headers: { host: "example.org" } }, res => {
