@@ -22,7 +22,7 @@ function createToolCallSummary(call, toolResult) {
   };
 }
 
-export async function generateWorkerCommand({ engine, context, toolRegistry, signal, toolCalls = [] }) {
+export async function generateWorkerCommand({ engine, context, toolRegistry, signal, finalizationSignal, toolCalls = [] }) {
   signal?.throwIfAborted();
   if (!toolRegistry) {
     const engineResult = await (signal
@@ -33,7 +33,12 @@ export async function generateWorkerCommand({ engine, context, toolRegistry, sig
   }
 
   const tools = toolRegistry.definitions();
-  const firstTurn = await engine.generateTurn({ context, tools, ...(signal ? { signal } : {}) });
+  const firstTurn = await engine.generateTurn({
+    context,
+    tools,
+    ...(finalizationSignal?.aborted ? { toolChoice: "none" } : {}),
+    ...(signal ? { signal } : {})
+  });
   signal?.throwIfAborted();
   if (firstTurn?.type === "command") {
     return { engineResult: firstTurn, toolCalls };
@@ -48,10 +53,26 @@ export async function generateWorkerCommand({ engine, context, toolRegistry, sig
 
   const call = firstTurn.calls[0];
   // Cancel this worker's wait; shared Knowledge embeddings remain session-owned.
-  const toolResult = await awaitWithSignal(() => toolRegistry.execute({
-    name: call.name,
-    arguments: call.arguments
-  }), signal);
+  const toolSignal = signal && finalizationSignal
+    ? AbortSignal.any([signal, finalizationSignal])
+    : signal ?? finalizationSignal;
+  let toolResult;
+  try {
+    toolResult = await awaitWithSignal(() => toolRegistry.execute({
+      name: call.name,
+      arguments: call.arguments
+    }), toolSignal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (!finalizationSignal?.aborted || error !== finalizationSignal.reason) throw error;
+    toolResult = {
+      ok: false,
+      error: {
+        code: "time_budget",
+        message: "The host stopped waiting for this tool to reserve time for the final command."
+      }
+    };
+  }
   // Keep only the host summary, even if the provider fails on the next turn.
   toolCalls.push(createToolCallSummary(call, toolResult));
   signal?.throwIfAborted();

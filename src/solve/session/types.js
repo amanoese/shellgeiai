@@ -119,6 +119,8 @@
  * @property {string} [strategy]
  * @property {WorkerTask} [workerTask]
  * @property {{attemptId: string, command: string, shellgeiScore: ShellgeiScore}} [bestCandidate]
+ * @property {number} [timeBudgetMs]
+ * @property {number} [deadlineAtMs]
  */
 
 /**

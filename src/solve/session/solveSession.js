@@ -18,6 +18,7 @@ import { ensureDirectory, resolveRequestedWorkdir } from "../../shared/fs.js";
 import { createExecutionPlan } from "../planning/planner.js";
 import { createToolRegistry } from "../../tools/toolRegistry.js";
 import { reportSessionPhase } from "./progress.js";
+import { scheduleAtMs } from "./timing.js";
 import { createLlmPlanner } from "../../providers/planner/llmPlanner.js";
 import { resolveLlmConfig } from "../../providers/llm/config.js";
 
@@ -48,10 +49,11 @@ export async function createSolveSession(options) {
   const sandboxPolicy = options.sandboxPolicy ?? (await loadSandboxPolicy(options.sandboxPolicyPath));
   const parallelism = Math.max(2, options.parallelism ?? 4);
   const llmConfig = options.llmConfig ?? options.engine?.llmConfig;
+  const startedAtMs = Date.now();
   const session = {
     sessionId,
     startedAt,
-    startedAtMs: Date.now(),
+    startedAtMs,
     problem,
     workdir,
     logsDir,
@@ -73,7 +75,7 @@ export async function createSolveSession(options) {
       model: options.knowledgeModel ?? DEFAULT_KNOWLEDGE_MODEL
     })),
     timeBudgetMs: options.timeBudgetMs,
-    deadlineAtMs: options.timeBudgetMs == null ? null : Date.now() + options.timeBudgetMs,
+    deadlineAtMs: options.timeBudgetMs == null ? null : startedAtMs + options.timeBudgetMs,
     runnerLimits: options.runnerLimits ?? createDefaultRunnerLimits(),
     writableWorkdir: options.writableWorkdir ?? false,
     dockerDevicesReadonly,
@@ -110,16 +112,16 @@ export async function createSolveSession(options) {
   const externalAbort = () => controller.abort(options.signal.reason);
   options.signal?.addEventListener("abort", externalAbort, { once: true });
   if (options.signal?.aborted) externalAbort();
-  const timer = session.deadlineAtMs == null ? null : setTimeout(
+  const cancelDeadline = scheduleAtMs(
+    session.deadlineAtMs,
     () => controller.abort(new Error("Solve time budget exceeded.")),
-    Math.max(0, session.deadlineAtMs - Date.now())
+    { unref: true }
   );
-  timer?.unref?.();
   session.signal = controller.signal;
   session.dispose = async () => {
     if (disposed) return;
     disposed = true;
-    clearTimeout(timer);
+    cancelDeadline?.();
     options.signal?.removeEventListener("abort", externalAbort);
     controller.abort(new Error("Solve session disposed."));
     await ownedRuntime?.dispose();

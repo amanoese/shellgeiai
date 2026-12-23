@@ -74,7 +74,11 @@ export async function runWorkerAttempt({ session, task, control, workerState, it
     workerId: task.workerId,
     strategy: task.strategy,
     workerTask: task,
-    bestCandidate
+    bestCandidate,
+    ...(session.deadlineAtMs == null ? {} : {
+      deadlineAtMs: session.deadlineAtMs,
+      timeBudgetMs: session.timeBudgetMs
+    })
   };
   const toolCalls = [];
   let engineResult;
@@ -84,6 +88,7 @@ export async function runWorkerAttempt({ session, task, control, workerState, it
       context,
       toolRegistry: session.toolRegistry,
       toolCalls,
+      finalizationSignal: control.finalizationSignal,
       signal
     }));
   } catch (error) {

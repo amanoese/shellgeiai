@@ -1,5 +1,8 @@
 export function getWorkerStopReason(session, control, workerId) {
-  if (session.deadlineAtMs != null && Date.now() >= session.deadlineAtMs) {
+  if (
+    session.deadlineAtMs != null && Date.now() >= session.deadlineAtMs &&
+    (!control.stopRequested || control.exceptWorkerId != null)
+  ) {
     control.stopReason = "Stopped because the overall time budget was exhausted.";
     return control.stopReason;
   }

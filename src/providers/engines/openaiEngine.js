@@ -1,6 +1,7 @@
 import { resolveLlmConfig } from "../llm/config.js";
 import { createLlmClient, requestLlmResponse } from "../llm/client.js";
 import { buildImprovementPrompt } from "./improvementPrompt.js";
+import { buildTimingPrompt } from "./timingPrompt.js";
 import {
   createResponsesContinuation,
   parseResponsesToolCalls,
@@ -81,7 +82,8 @@ function buildUserPrompt(context) {
       : "",
     `Retry budget: ${workerTask?.maxAttempts ?? 1}`,
     `Previous attempts: ${attemptSummary}`,
-    buildImprovementPrompt(context)
+    buildImprovementPrompt(context),
+    buildTimingPrompt(context)
   ]
     .filter(Boolean)
     .join("\n");
@@ -340,6 +342,10 @@ export class OpenAIEngine {
             content: [{ type: "input_text", text: buildUserPrompt(context) }]
           }
         ];
+    if (continuation !== undefined) {
+      const timing = buildTimingPrompt(context);
+      if (timing) input.push({ role: "user", content: [{ type: "input_text", text: timing }] });
+    }
     const request = {
       model: this.model,
       input,

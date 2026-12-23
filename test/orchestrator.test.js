@@ -14,6 +14,8 @@ import { runSolveOrchestrator } from "../src/solve/orchestration/orchestrator.js
 import { createKnowledgeRetriever } from "../src/knowledge/retriever.js";
 import { createSearchKnowledgeTool } from "../src/knowledge/searchKnowledgeTool.js";
 import { createToolRegistry } from "../src/tools/toolRegistry.js";
+import { OpenAIEngine } from "../src/providers/engines/openaiEngine.js";
+import { selectSolveOutcome } from "../src/solve/selection/selector.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -106,7 +108,7 @@ describe("orchestrator generation cancellation", () => {
   it("returns stopped summaries on the overall deadline during generation", async () => {
     vi.useFakeTimers();
     const sessionController = new AbortController();
-    const session = { problem: { problemText: "print ok" }, workdir: "/tmp", deadlineAtMs: Date.now() + 50,
+    const session = { problem: { problemText: "print ok" }, workdir: "/tmp", timeBudgetMs: 50, deadlineAtMs: Date.now() + 50,
       signal: sessionController.signal, engine: { name: "fake", generateCommand: (_context, { signal }) => waitForAbort(signal) },
       plan: { parallelism: 2, workerTasks: ["worker-1", "worker-2"].map(workerId => ({ workerId, strategy: "default", maxAttempts: 1 })) }
     };
@@ -117,6 +119,162 @@ describe("orchestrator generation cancellation", () => {
     expect(error).toBeUndefined();
     expect(value.workerSummaries).toHaveLength(2);
     expect(value.workerSummaries.every(worker => worker.state === "stopped" && worker.reason.includes("time budget"))).toBe(true);
+  });
+});
+
+describe("time-budget finalization", () => {
+  it("rechecks the clock if timers fire just before the 70% mark or the deadline", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const control = createExecutionControl({ timeBudgetMs: 100, deadlineAtMs: 100 }, new Map());
+    try {
+      clock.mockReturnValue(69);
+      vi.advanceTimersByTime(70);
+      expect(control.finalizationSignal.aborted).toBe(false);
+      clock.mockReturnValue(70);
+      vi.advanceTimersByTime(1);
+      expect(control.finalizationSignal.aborted).toBe(true);
+      clock.mockReturnValue(99);
+      vi.advanceTimersByTime(29);
+      expect(control.stopRequested).toBe(false);
+      clock.mockReturnValue(100);
+      vi.advanceTimersByTime(1);
+      expect(control.stopRequested).toBe(true);
+    } finally {
+      control.dispose();
+      clock.mockRestore();
+    }
+  });
+
+  it("disables tools on a retry when judging crosses 70% before the timer runs", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const generateTurn = vi.fn(async () => ({ type: "command", command: "printf ok" }));
+    const result = await runSolveOrchestrator({
+      problem: { problemText: "print ok" }, workdir: "/tmp", timeBudgetMs: 100, deadlineAtMs: 100,
+      engine: { name: "fake", generateTurn },
+      toolRegistry: { definitions: () => [] },
+      runner: { run: async () => ({ stdout: "ok", stderr: "", exitCode: 0 }) },
+      judge: { judge: async () => {
+        vi.setSystemTime(71);
+        return { passed: generateTurn.mock.calls.length === 2 };
+      } },
+      plan: { parallelism: 1, workerTasks: [{ workerId: "worker-1", strategy: "default", maxAttempts: 2 }] }
+    });
+    expect(generateTurn.mock.calls[0][0].toolChoice).toBeUndefined();
+    expect(generateTurn.mock.calls[1][0].toolChoice).toBe("none");
+    expect(result.candidates[0].finalCheck.passed).toBe(true);
+  });
+
+  it.each(["best-score-wins", "first-pass-wins"])("stops improvements at 70%% and returns the passing answer with %s", async selectorName => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const commands = { first: "printf ok | sed s/ok/ok/", second: "printf ok" };
+    const firstImprovement = Promise.withResolvers();
+    const improvements = Promise.withResolvers();
+    const signals = [];
+    let complete = false;
+    const generateCommand = vi.fn(async (context, { signal }) => {
+      if (!context.bestCandidate) {
+        if (context.workerId === "second") {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          signal.throwIfAborted();
+        }
+        return { command: commands[context.workerId] };
+      }
+      signals.push(signal);
+      if (context.workerId === "first") firstImprovement.resolve();
+      if (signals.length === (selectorName === "best-score-wins" ? 2 : 1)) improvements.resolve();
+      return waitForAbort(signal);
+    });
+    const session = {
+      problem: { problemText: "print ok" },
+      workdir: "/tmp",
+      timeBudgetMs: 100,
+      deadlineAtMs: 100,
+      selectorName,
+      engine: { name: "fake", generateCommand },
+      runner: { run: async () => ({ stdout: "ok", stderr: "", exitCode: 0, durationMs: 1 }) },
+      judge: { judge: async () => ({ passed: true, reason: "ok" }) },
+      plan: { parallelism: 2, workerTasks: Object.keys(commands).map(workerId => ({ workerId, strategy: "default", maxAttempts: 2 })) }
+    };
+    const outcome = runSolveOrchestrator(session).then(value => {
+      complete = true;
+      return value;
+    });
+    await firstImprovement.promise;
+    await vi.advanceTimersByTimeAsync(10);
+    await improvements.promise;
+    await vi.advanceTimersByTimeAsync(59);
+    expect(complete).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(complete).toBe(true);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    const result = await outcome;
+    expect(result.stopReason).toContain("70% of the time budget");
+    const selected = selectSolveOutcome(result.candidates, selectorName, result.passingCandidateId);
+    expect(selected.selectedCandidate.command).toBe(selectorName === "best-score-wins" ? commands.second : commands.first);
+  });
+
+  it("replays a pending Tool call with a fresh clock and asks for a final command at 70% without a pass", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const lookupStarted = Promise.withResolvers();
+    const lookup = Promise.withResolvers();
+    const execute = vi.fn(() => {
+      lookupStarted.resolve();
+      return lookup.promise;
+    });
+    const create = vi.fn(async request => {
+      if (request.tool_choice === "none") {
+        return { output_text: '{"command":"printf ok"}' };
+      }
+      return { id: "resp-1", output: [
+        { type: "function_call", call_id: "call-1", name: "search_knowledge", arguments: '{"query":"printf"}' }
+      ] };
+    });
+    const session = {
+      problem: { problemText: "print ok" },
+      workdir: "/tmp",
+      timeBudgetMs: 100,
+      deadlineAtMs: 100,
+      selectorName: "best-score-wins",
+      engine: new OpenAIEngine({ apiKey: "test-key", client: { responses: { create } } }),
+      toolRegistry: {
+        definitions: () => [{
+          name: "search_knowledge",
+          parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false }
+        }],
+        execute
+      },
+      runner: { run: async () => ({ stdout: "ok", stderr: "", exitCode: 0, durationMs: 1 }) },
+      judge: { judge: async () => ({ passed: true, reason: "ok" }) },
+      plan: { parallelism: 1, workerTasks: [{ workerId: "worker-1", strategy: "default", maxAttempts: 2 }] }
+    };
+    const outcome = runSolveOrchestrator(session);
+    await lookupStarted.promise;
+    const first = create.mock.calls[0][0];
+    expect(first.input.at(-1).content[0].text).toContain("Host time (UTC): 1970-01-01T00:00:00.000Z");
+    expect(first.input.at(-1).content[0].text).toContain("Remaining solve budget: 100 ms");
+    await vi.advanceTimersByTimeAsync(69);
+    expect(create).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    try {
+      expect(create).toHaveBeenCalledTimes(2);
+      const second = create.mock.calls[1][0];
+      expect(second.tool_choice).toBe("none");
+      expect(second.input.at(-2)).toMatchObject({ type: "function_call_output", call_id: "call-1" });
+      expect(JSON.parse(second.input.at(-2).output)).toMatchObject({ ok: false, error: { code: "time_budget" } });
+      const timeUpdate = second.input.at(-1).content[0].text;
+      expect(timeUpdate).toContain("Host time (UTC): 1970-01-01T00:00:00.070Z");
+      expect(timeUpdate).toContain("Remaining solve budget: 30 ms");
+      expect(timeUpdate).toContain("Return your best command now");
+      const result = await outcome;
+      expect(result.candidates[0]).toMatchObject({ command: "printf ok", finalCheck: { passed: true } });
+      expect(result.attempts).toHaveLength(1);
+      expect(result.stopReason).toContain("70% of the time budget");
+    } finally {
+      lookup.resolve({ ok: true, value: { records: [] } });
+    }
   });
 });
 

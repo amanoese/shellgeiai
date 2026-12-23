@@ -1,12 +1,28 @@
+import { getFinalizationTimeMs, scheduleAtMs } from "../session/timing.js";
+
 export function createExecutionControl(session, workers) {
+  const finalizationAtMs = getFinalizationTimeMs(session);
+  const finalization = new AbortController();
   const control = {
     stopRequested: false,
     stopReason: "",
     passingCandidateId: null,
     exceptWorkerId: null,
-    deadlineTimer: null,
     graceStopTimer: null,
     workers,
+    finalizationSignal: finalization.signal,
+    checkFinalization() {
+      const now = Date.now();
+      if (finalizationAtMs == null || now < finalizationAtMs || now >= session.deadlineAtMs) return;
+
+      if (control.passingCandidateId != null && (!control.stopRequested || control.exceptWorkerId != null)) {
+        control.requestStop({
+          reason: "Stopped exploration after reaching 70% of the time budget with a passing candidate.",
+          force: true
+        });
+      }
+      finalization.abort();
+    },
     requestStop(options) {
       requestStop(control, options);
     },
@@ -36,13 +52,12 @@ export function createExecutionControl(session, workers) {
       return createWorkerState(task);
     },
     getStopReason() {
+      control.checkFinalization();
       return getStopReason(session, control);
     },
     dispose() {
-      if (control.deadlineTimer) {
-        clearTimeout(control.deadlineTimer);
-        control.deadlineTimer = null;
-      }
+      cancelFinalization?.();
+      cancelDeadline?.();
 
       if (control.graceStopTimer) {
         clearTimeout(control.graceStopTimer);
@@ -51,15 +66,13 @@ export function createExecutionControl(session, workers) {
     }
   };
 
-  if (session.deadlineAtMs != null) {
-    const delayMs = Math.max(0, session.deadlineAtMs - Date.now());
-    control.deadlineTimer = setTimeout(() => {
-      requestStop(control, {
-        reason: "Stopped because the overall time budget was exhausted.",
-        force: true
-      });
-    }, delayMs);
-  }
+  const cancelDeadline = scheduleAtMs(session.deadlineAtMs, () => {
+    requestStop(control, {
+      reason: "Stopped because the overall time budget was exhausted.",
+      force: control.exceptWorkerId != null
+    });
+  });
+  const cancelFinalization = scheduleAtMs(finalizationAtMs, control.checkFinalization);
 
   return control;
 }

@@ -45,6 +45,7 @@ export async function executeWorkerTask(session, task, control, workerState) {
   });
 
   for (let iteration = 0; iteration < task.maxAttempts; iteration += 1) {
+    control.checkFinalization();
     const preflightStopReason = getWorkerStopReason(session, control, task.workerId);
     if (preflightStopReason) {
       stopReason = preflightStopReason;
@@ -89,6 +90,7 @@ export async function executeWorkerTask(session, task, control, workerState) {
       } else {
         control.passingCandidateId ??= task.workerId;
       }
+      control.checkFinalization();
     }
 
     if (attempts.some((attempt) => attempt.passed)) {
