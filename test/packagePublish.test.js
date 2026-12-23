@@ -35,6 +35,7 @@ describe("npm publish metadata", () => {
       "scripts",
       "wasm",
       "policies",
+      "examples/inputs/sample.csv",
       "data/knowledge/shellgei-basic.jsonl",
       "data/knowledge/shellgei-man-profile.json",
       "!data/corpus",
